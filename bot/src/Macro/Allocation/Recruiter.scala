@@ -105,6 +105,7 @@ class Recruiter {
   private def recruitable(unit: FriendlyUnitInfo): Boolean = (
     unit.alive
     && unit.unitClass.orderable
+    && Campaign.Campaign.mayRecruit(unit)
     && unit.remainingCompletionFrames < With.latency.remainingFrames
     && (unit.powered || ! unit.unitClass.requiresPsi))
   

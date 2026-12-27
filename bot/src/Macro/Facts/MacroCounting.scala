@@ -45,7 +45,8 @@ trait MacroCounting {
   def bases: Int = With.geography.ourBases.size
   def miningBases: Int = With.geography.ourMiningBases.size
   def ourBaseTownHalls: Iterable[FriendlyUnitInfo] = With.units.ours.filter(IsTownHall).filter(u => u.base.map(_.townHallTile).exists(u.tileTopLeft.tileDistanceManhattan(_) <= 3))
-  def isMiningBase(base: Base): Boolean = base.minerals.size >= 5 && base.mineralsLeft > minedOutThreshold
+  // Missions have bases of two to four rich patches as well
+  def isMiningBase(base: Base): Boolean = (base.minerals.size >= 5 || Campaign.Campaign.active && base.minerals.size >= 2 && base.mineralsLeft >= 4000) && base.mineralsLeft > minedOutThreshold
   def mineralOnlyBase: Boolean = With.geography.ourMiningBases.exists(_.gas.isEmpty)
   def gasPumps: Int = With.geography.ourBases.map(_.gas.view.filter(_.isOurs).count(_.gasLeft > 300)).sum
 

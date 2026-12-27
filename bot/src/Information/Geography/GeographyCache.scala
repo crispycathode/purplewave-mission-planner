@@ -13,7 +13,9 @@ trait GeographyCache extends GeographyBuilder {
 
   protected val enemyBasesCache     : Cache[Vector[Base]]   = new Cache(() => geo.bases.filter(_.isEnemy))
   protected val ourZonesCache       : Cache[Vector[Zone]]   = new Cache(() => geo.zones.filter(_.isOurs))
-  protected val ourBasesCache       : Cache[Vector[Base]]   = new Cache(() => geo.bases.filter(_.isOurs))
+  protected val ourBasesCache       : Cache[Vector[Base]]   = new Cache(() => geo.bases.filter(b => b.isOurs
+    // A mission can lend us another race's base, which we cannot use as one of ours
+    && ( ! Campaign.Campaign.active || b.townHall.forall(_.unitClass.race == With.self.raceCurrent))))
   protected val ourMetrosCache      : Cache[Vector[Metro]]  = new Cache(() => ourBasesCache().map(_.metro).distinct)
   protected val ourSettlementsCache : Cache[Vector[Base]]   = new Cache(() => getSettlements)
 

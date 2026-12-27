@@ -9,6 +9,7 @@ import Micro.Agency.BuildIntent
 import Performance.Cache
 import Placement.Access.{Foundation, PlacementQuery}
 import Placement.Architecture.ArchitecturalAssessment
+import Placement.Templating.PointAnything
 import Planning.ResourceLocks.{LockCurrencyFor, LockTiles, LockUnits}
 import ProxyBwapi.Races.{Neutral, Protoss, Zerg}
 import ProxyBwapi.UnitClasses.UnitClass
@@ -52,6 +53,39 @@ class ProduceBuilding(requestArg: RequestBuildable, expectedFramesArg: Int) exte
     output
   }
 
+  /** Missions start with buildings of their own, which can leave no room for the planned layouts.
+    * Then any legal spot near home will do, with a free tile all round so that nobody is walled in. */
+  private var improvised: Option[Tile] = None
+  /** Who was last on the way to found a base. */
+  private var sent: Option[FriendlyUnitInfo] = None
+  private def explain(): Unit = { if (buildingClass.requiresPsi && request.placement.isEmpty && ! Campaign.WayOut.spent) Campaign.Economy.noRoom(); if (Campaign.Campaign.active && With.framesSince(ProduceBuilding.explained) > 480) {
+    ProduceBuilding.explained = With.frame
+    val why = placementQuery.foundations.groupBy(f => if ( ! With.groundskeeper.isFree(f.tile, buildingClass.tileWidthPlusAddon, buildingClass.tileHeight)) "reserved" else With.architecture.assess(f.tile, buildingClass, expectedFrames).toString).map(p => p._1 + " " + p._2.size)
+    With.logger.debug(f"CAMPAIGN no place for $buildingClass, planned spots: ${why.mkString(", ")}")
+  } }
+  private var soughtAt: Int = - 10000
+  private def improvise: Option[Tile] = {
+    if (With.framesSince(soughtAt) < 72) return None // The search is slow, so not every frame
+    soughtAt = With.frame
+    if ( ! Campaign.Campaign.active || buildingClass.isGas || buildingClass.isTownHall) return None
+    val w = buildingClass.tileWidthPlusAddon
+    val h = buildingClass.tileHeight
+    // What was asked for at one base is of no use at another, and would be asked for again and again
+    val bases = placementQuery.requirements.base
+    val halls = if (bases.nonEmpty) bases.map(_.townHallTile) else { val ours = With.geography.ourBases.filter(_.townHall.isDefined).map(_.townHallTile); if (ours.isEmpty) Seq(With.geography.home) else ours }
+    def clear(t: Tile): Boolean = t.valid && With.grids.walkable.get(t) && ! t.units.exists(u => u.unitClass.isBuilding && ! u.flying)
+    def onMiningPath(t: Tile): Boolean = t.base.exists(b => b.townHallArea.contains(t) || b.resourcePathTiles.contains(t))
+    val legal = halls.view.flatMap(hall => for (r <- 3 to 24; x <- -r to r; y <- -r to r if Math.max(Math.abs(x), Math.abs(y)) == r) yield hall.add(x, y))
+      .filter(t => bases.isEmpty || bases.exists(t.base.contains))
+      .filter(t => t.valid && t.add(w, h).valid)
+      .filter(t => ! buildingClass.requiresPsi || (if (h == 3) With.grids.psi3Height.isSet(t) else With.grids.psi2Height.isSet(t)))
+      .filter(t => With.architecture.assess(t, buildingClass, expectedFrames) == ArchitecturalAssessment.Accepted && With.groundskeeper.isFree(t, w, h))
+      .filter(t => ! new TileRectangle(t, w, h).tiles.exists(onMiningPath))
+      .take(60)
+      .toVector
+    legal.find(t => (for (x <- -1 to w; y <- -1 to h) yield t.add(x, y)).forall(clear) && ! Campaign.WayOut.shutsIn(t, buildingClass)).orElse(legal.find( ! Campaign.WayOut.shutsIn(_, buildingClass)))
+  }
+
   override def onUpdate(): Unit = {
     // Populate the trainee manually.
     // This step may rarely be necessary because the expectTrainee() process can theoretically fail when:
@@ -81,22 +115,38 @@ class ProduceBuilding(requestArg: RequestBuildable, expectedFramesArg: Int) exte
     trainee.foreach(_.friendly.foreach(_.setProducer(this)))
     orderedTile = trainee.map(_.tileTopLeft).orElse(orderedTile)
 
+    if (buildingClass.isTownHall && trainee.isEmpty) {
+      sent.filterNot(_.alive).foreach(_ => foundation.flatMap(_.tile.base).foreach(Campaign.Economy.workerLost))
+      sent = builder.filter(_.alive)
+      if (Campaign.Campaign.active) foundation = foundation.filter(f => placementQuery.townHallFoundations.exists(_.tile == f.tile))
+    }
+
     if (trainee.isEmpty) {
       if (expectedFrames > With.blackboard.maxBuilderTravelFrames()) return
       if (request.placement.isEmpty) {
         placementQuery.resetDefaults(buildingClass) // Reset placement preferences, in case eg. we no longer control some base
       }
-      lazy val candidateFoundations = placementQuery.foundations
+      // While room for Gateways is short, the next Pylon goes where it makes the most of it
+      lazy val light = if (buildingClass == Protoss.Pylon && request.placement.isEmpty) Campaign.Economy.powerSpot.map(Foundation(_, new PointAnything)) else None
+      lazy val candidateFoundations = light.toSeq ++ placementQuery.foundations
       var candidateIndex = 0
       do {
         if (foundation.isEmpty || builder.isEmpty) {
-          if (candidateIndex >= candidateFoundations.length) return
-          foundation = Some(candidateFoundations(candidateIndex))
-          candidateIndex += 1
+          if (candidateIndex >= candidateFoundations.length) {
+            improvised = improvise
+            foundation = improvised.map(Foundation(_, new PointAnything))
+            Campaign.Economy.improvised ++= improvised
+            if (foundation.isEmpty) { explain(); return }
+          } else {
+            foundation = Some(candidateFoundations(candidateIndex))
+            if (candidateIndex == 0 && light.isDefined) improvised = light.map(_.tile)
+            candidateIndex += 1
+          }
         }
         foundation = foundation.filter(f => With.architecture.assess(f.tile, buildingClass, expectedFrames) == ArchitecturalAssessment.Accepted)
         foundation = foundation.filter(f => With.groundskeeper.isFree(f.tile, buildingClass.tileWidthPlusAddon, buildingClass.tileHeight))
-        foundation = foundation.filter(placementQuery.accept)
+        foundation = foundation.filter(f => improvised.contains(f.tile) || placementQuery.accept(f))
+        foundation = foundation.filter(f => ! Campaign.WayOut.shutsIn(f.tile, buildingClass))
       } while (foundation.isEmpty)
       if (foundation.isEmpty) return
       With.architecture.assumePlacement(foundation.get.tile, buildingClass, expectedFrames) // Mainly needed so we know what will be powered in the future
@@ -188,4 +238,8 @@ class ProduceBuilding(requestArg: RequestBuildable, expectedFramesArg: Int) exte
     if (proposedBuilder().isEmpty)                            return false
     builderAdvanceFrames >= currencyLock.expectedFrames
   }
+}
+
+object ProduceBuilding {
+  var explained: Int = - 10000
 }

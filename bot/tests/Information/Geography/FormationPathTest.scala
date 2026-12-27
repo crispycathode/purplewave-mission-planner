@@ -126,6 +126,13 @@ object FormationPathTest extends App {
     neutrals
   }
 
+  // The recorded first frames of games come from JBWAPI and hold map data of Blizzard and of map makers, so they are not kept here
+  val recordings = Seq("(2)Destination.scx", "(4)Circuit Breaker.scx")
+  if ( ! recordings.forall(map => new java.io.File(s"src/test/resources/${map}_frame0_buffer.bin").exists)) {
+    println(s"$passed formation/pathfinding checks passed. SKIPPED the checks on real maps: no recorded first frame of a game in 3rdparty/jbwapi/src/test/resources")
+    sys.exit(0)
+  }
+
   val neutralUnits = loadMap("(2)Destination.scx")
   check("pixel zone lookup matches tile conversion at boundaries and out-of-map coordinates") {
     val coordinates = Vector(Int.MinValue, -4097, -33, -32, -31, -1, 0, 1, 31, 32, 4095, 4096, Int.MaxValue)

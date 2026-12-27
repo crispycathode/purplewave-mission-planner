@@ -1,0 +1,7 @@
+{
+  "default": {"frozen": 300, "still": 9600, "no_gain": 9600, "no_hope": 720},
+  "Protoss04": {
+    "why": "its script pauses the game for 92 s when Tassadar is found",
+    "frozen": 420
+  }
+}

@@ -16,7 +16,9 @@ object PsionicStorm extends TargetedSpell {
   override protected def castRangeTiles   : Int       = 9
   override protected def thresholdValue   : Double    = 1.0
   override protected def lookaheadPixels  : Int       = 12
-  override protected def additionalConditions(unit: FriendlyUnitInfo): Boolean = unit.agent.shouldFight || unit.matchups.threatsInRange.nonEmpty || unit.base.exists(_.owner.isEnemy)
+  private def isTassadar(unit: UnitInfo): Boolean = unit.unitClass.bwapiType == bwapi.UnitType.Hero_Tassadar
+  override def canCast(unit: UnitInfo): Boolean = super.canCast(unit) || (isTassadar(unit) && unit.player.hasTech(tech) && hasEnoughEnergy(unit))
+  override protected def additionalConditions(unit: FriendlyUnitInfo): Boolean = isTassadar(unit) || unit.agent.shouldFight || unit.matchups.threatsInRange.nonEmpty || unit.base.exists(_.owner.isEnemy)
 
   val castFrames = 4 // Derived from iScript; observed empirically by McRave
 

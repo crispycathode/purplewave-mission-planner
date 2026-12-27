@@ -19,6 +19,7 @@ trait Expansions {
   private var _safeExpansionPaths: Vector[(Base, Tile, TilePath)] = Vector.empty
   private var _safeExpansions : Vector[Base] = Vector.empty
   private var _preferredOurs  : Vector[Base] = Vector.empty
+  private var _sitesOurs      : Vector[Base] = Vector.empty
   private var _preferredEnemy : Vector[Base] = Vector.empty
 
   def maxMiningBasesOurs        : Int          = _maxMiningBasesOurs
@@ -26,6 +27,8 @@ trait Expansions {
   def preferredExpansionsOurs   : Vector[Base] = _preferredOurs
   def preferredExpansionsEnemy  : Vector[Base] = _preferredEnemy
   def safeExpansions            : Vector[Base] = _safeExpansions
+  /** In a mission: where a town hall is worth its price and a lone builder can go. */
+  def sitesOurs                 : Vector[Base] = _sitesOurs
 
   def eligibleExpansions(player: PlayerInfo): Iterable[Base] = {
     val enemies = player.enemies.toVector
@@ -86,8 +89,14 @@ trait Expansions {
       output
     }
 
+    // Campaign maps have town hall sites with a geyser but no minerals. A town hall there is worth having only for a first geyser, once gas runs low.
+    val mining = With.geography.bases.exists(b => b.owner == player && MacroFacts.isMiningBase(b))
+    def worthTaking(base: Base): Boolean = MacroFacts.isMiningBase(base) || (mining && gasBases == 0 && player.gas < 400 && adequateGas(base))
+    if (Campaign.Campaign.active && player.isUs) _sitesOurs = With.geography.neutralBases.filter(b => worthTaking(b) && Campaign.Economy.open(b))
     val scores = eligibleExpansions(player).map(b => (b, scoreBase(b, player))).toVector.sortBy(- _._2)
-    scores.map(_._1)
+    val ranked = scores.map(_._1).sortBy(b => ! worthTaking(b))
+    if (Campaign.Campaign.active && player.isUs) _sitesOurs = Campaign.Economy.nearestFirst(ranked.filter(_sitesOurs.contains))
+    ranked
   }
 
   private def adequateGas(base: Base): Boolean = base.gas.map(_.gasLeft).sum > 1000

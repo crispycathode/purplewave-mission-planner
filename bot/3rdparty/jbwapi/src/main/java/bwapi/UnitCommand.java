@@ -19,6 +19,16 @@ public final class UnitCommand {
         this.type = type;
     }
 
+    /** A command from the numbers that were sent for it. */
+    static UnitCommand heard(final Unit unit, final int type, final Unit target, final int x, final int y, final int extra) {
+        final UnitCommand c = new UnitCommand(unit, UnitCommandType.values()[type]);
+        c.target = target;
+        c.x = x;
+        c.y = y;
+        c.extra = extra;
+        return c;
+    }
+
     private <T extends Point<T>> void assignTarget(Point<T> target) {
         this.x = target.x;
         this.y = target.y;

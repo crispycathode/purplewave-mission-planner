@@ -10,7 +10,7 @@ class TacticMeldArchons extends Tactic {
     lock.release() // Ditch units that are already Archons
     val threshold = With.blackboard.maximumArchonEnergy()
     if (threshold > 0) {
-      lock.matcher = u => Protoss.HighTemplar(u) && u.energy < threshold
+      lock.matcher = u => Protoss.HighTemplar(u) && (u.energy < threshold || u.friendly.exists(Campaign.Economy.toMeld))
       lock.acquire()
       val partyCentral = Maff.minBy(With.geography.ourBases)(_.groundPixels(With.scouting.ourMuscleOrigin)).map(_.heart).getOrElse(With.geography.home).center
       units.foreach(_.intend(this)

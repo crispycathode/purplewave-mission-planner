@@ -80,7 +80,8 @@ trait MacroActions extends MacroCounting {
       .filter(_.resourcesLeft > 200)
       .map(_.gasMinersRequired)
       .sum)
-    max = Math.max(max, 21)
+    // Where the minerals have run out more workers have nothing to do
+    max = Math.max(max, ?(Campaign.Campaign.active && With.geography.ourBases.nonEmpty, 12, 21))
     max = Math.min(max, maximumTotal)
     pump(With.self.workerClass, max, maximumConcurrently)
   }
@@ -117,7 +118,8 @@ trait MacroActions extends MacroCounting {
     val eligibleGas         = eligibleBases.flatMap(_.gas)
     val eligibleGasToTake   = eligibleGas.filter(_.player.isNeutral)
     val eligibleBlueprints  = eligibleGasToTake.map(_.tileTopLeft)
-    val gasToRequest        = Math.min(quantity, eligibleGas.size)
+    // Count what can still be built and what stands, not geysers that others hold
+    val gasToRequest        = Math.min(quantity, ?(Campaign.Campaign.active, eligibleBlueprints.distinct.size + With.units.ours.count(pumpType), eligibleGas.size))
     get(gasToRequest, pumpType)
   }
   def takeOurGas(): Unit = {
@@ -140,7 +142,12 @@ trait MacroActions extends MacroCounting {
   def expandNTimes        (times: Int)    : Unit = if (times > 0) get(times + unitsComplete(With.self.townHallClass), With.self.townHallClass)
   def expandOnce()                        : Unit = expandNTimes(1)
   def requireBases        (count: Int)    : Unit = expandNTimes(count - completeBases)
-  def requireMiningBases  (count: Int)    : Unit = expandNTimes(count - completeMiningBases)
+  // No more than the map has, or we would go on building town halls where there is nothing to mine
+  private def possibleMiningBases : Int = With.geography.bases.count(b => isMiningBase(b) && ! b.owner.isEnemy)
+  def requireMiningBases  (count: Int)    : Unit = if (Campaign.Campaign.active && ourBaseTownHalls.nonEmpty) {
+    // Money kept for a town hall that has no site, or none a builder reaches alive, is kept for ever
+    expandNTimes(Math.min(count, With.geography.ourMiningBases.size + With.geography.sitesOurs.size) - completeMiningBases)
+  } else expandNTimes(Math.min(count, Math.max(1, possibleMiningBases)) - completeMiningBases)
   def approachBases       (count: Int)    : Unit = if (completeBases        < count) expandOnce()
   def approachMiningBases (count: Int)    : Unit = if (completeMiningBases  < count) expandOnce()
   def maintainMiningBases (max: Int = 10) : Unit = approachMiningBases(Math.min(max, With.geography.maxMiningBasesOurs))

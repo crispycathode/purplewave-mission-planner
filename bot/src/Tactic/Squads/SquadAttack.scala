@@ -49,7 +49,14 @@ class SquadAttack extends Squad {
     lazy val unseenTile           = Maff.minBy(tilesSparse)(t => attackKeyDistanceTo(t.center))
     lazy val unguardedBases       = With.geography.enemyBases.filter(b => attackKeyDistanceTo(b.heart.center) < b.groundPixels(With.scouting.enemyThreatOrigin)).sortBy(b => attackKeyDistanceTo(b.heart.center))
 
-    if (With.yolo.active) {
+    if (With.blackboard.attackDestination().isDefined) {
+
+      setMode(
+        Objective,
+        With.blackboard.attackDestination().get,
+        SquadAutomation.rankedEnRoute(this))
+
+    } else if (With.yolo.active) {
 
       setMode(
         YOLO,
@@ -152,6 +159,11 @@ class SquadAttack extends Squad {
       SquadAutomation.send(this)
     } else {
       SquadAutomation.formAndSend(this)
+    }
+
+    if (With.blackboard.pressOn()) {
+      val march = new Campaign.March(units, vicinity)
+      units.foreach(_.intent.setAction(march))
     }
 
 

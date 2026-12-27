@@ -2666,14 +2666,14 @@ public final class Game {
      * Convenience method for adding a unit command from raw arguments.
      */
     void addUnitCommand(final int type, final int unit, final int target, final int x, final int y, final int extra) {
-        enqueueOrDo(SideEffect.addUnitCommand(type, unit, target, x, y, extra));
+        if (CommandGate.passes(true, type, unit, target, x, y, extra)) enqueueOrDo(SideEffect.addUnitCommand(type, unit, target, x, y, extra));
     }
 
     /**
      * Convenience method for adding a game command from raw arguments.
      */
     void addCommand(final CommandType type, final int value1, final int value2) {
-        enqueueOrDo(SideEffect.addCommand(type, value1, value2));
+        if (CommandGate.passes(false, type.ordinal(), value1, value2)) enqueueOrDo(SideEffect.addCommand(type, value1, value2));
     }
 
     /**

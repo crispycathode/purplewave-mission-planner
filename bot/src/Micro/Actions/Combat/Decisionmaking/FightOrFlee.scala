@@ -57,6 +57,7 @@ object FightOrFlee extends Action {
     decide(true,  "Miners",     () => ! u.isAny(IsWorker, Protoss.Carrier) && u.canAttack && u.battle.exists(_.us.minersThreatened) && u.presumptiveTarget.exists(t => t.isEnemyOf(u) && t.matchups.threateningMiners))
     decide(true,  Reave,        () => Protoss.Reaver(u) && u.scarabs > 0 && u.agent.ride.isDefined && u.confidence01 > 0.45 - Maff.or0(0.05, u.loaded) - Maff.or0(0.1, Protoss.ShuttleSpeed()) && u.matchups.threatNearest.exists(t => u.canAttack(t) && t.speedApproaching(u) > Protoss.Reaver.topSpeed) && (u.matchups.framesOfSafety >= ?(u.loaded, 30, 0) && (u.loaded || u.cooldownLeft <= 31)))
 
+    decide(true,  "PressOn",    () => With.blackboard.pressOn() && u.canAttack && u.squad.exists(_.isInstanceOf[Tactic.Squads.SquadAttack]))
     decide(true,  "Energized",  () =>
       u.unitClass.maxShields > 20
       && With.frame < Minutes(10)()

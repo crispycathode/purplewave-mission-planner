@@ -83,6 +83,7 @@ package Micro {
       val api = allocate(classOf[bwapi.AttackReadinessTestUnit])
       api.commands = Vector.empty
       set(u, "bwapiUnit", api)
+      set(u, "_intent", new Micro.Agency.Intention) // Commander reads it; a unit made without its constructor has none
       set(u, "_unitClass", kind)
       set(u, "_pixel", Pixel(200, 200))
       set(u, "_angleRadians", heading)

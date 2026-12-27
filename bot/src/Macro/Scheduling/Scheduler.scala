@@ -1,6 +1,7 @@
 package Macro.Scheduling
 
 import Macro.Requests.{RequestAutosupply, RequestBuildable}
+import ProxyBwapi.UnitClasses.UnitClasses
 
 import scala.collection.mutable
 
@@ -12,6 +13,7 @@ class Scheduler {
   }
 
   def request(requester: Any, theRequest: RequestBuildable): Unit = {
+    if (theRequest.unit.exists(u => u != UnitClasses.None && ! Campaign.Campaign.canMake(u))) return
     if (theRequest.tech.isDefined || theRequest.quantity > 0 || theRequest == RequestAutosupply) {
       _requests += ScheduleItem(requester, theRequest)
     }

@@ -95,7 +95,7 @@ class SquadDefendBase(base: Base) extends Squad {
       if ( ! muscleZone.bases.exists(_.owner.isUs)) {
         val possiblePath = With.paths.zonePath(zone, muscleZone)
         possiblePath.foreach(path => {
-          val stepScores = path.steps.take(4).filter(_.from.centroid.tileDistanceManhattan(With.geography.home) < 72)
+          val stepScores = path.steps.take(?(With.blackboard.guardNear(), 1, 4)).filter(_.from.centroid.tileDistanceManhattan(With.geography.home) < 72)
             .map(step => {
             val turtlePenalty = ?(step.to.units.exists(u => u.isOurs && u.unitClass.isBuilding), 10, 1)
             val altitudeValue = ?(With.enemies.forall(_.isZerg), 1, 6)

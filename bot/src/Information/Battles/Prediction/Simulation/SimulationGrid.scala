@@ -9,6 +9,8 @@ import ProxyBwapi.UnitInfo.{DamageVolley, UnitInfo}
 import bwapi.{ExplosionType, WeaponType}
 
 import scala.collection.mutable
+import Performance.Repeatable
+
 import java.util.concurrent.ThreadLocalRandom
 
 final class SimulationGrid(val collisionEnabled: Boolean = true) {
@@ -155,7 +157,7 @@ final class SimulationGrid(val collisionEnabled: Boolean = true) {
       y += 1
     }
     if (total == 0) return null
-    val random = ThreadLocalRandom.current()
+    val random = if (Repeatable.on) Repeatable.random else ThreadLocalRandom.current()
     var attempt = 0
     // Sample storage slots first: dense enemy stacks usually need no per-unit scan.
     while (attempt < 4) {

@@ -40,7 +40,7 @@ class PerformanceMonitor {
 
   // The tradeoff here is between using System.currentTimeMillis and System.nanoTime
   // https://www.geeksforgeeks.org/java-system-nanotime-vs-system-currenttimemillis/
-  def systemMillis        : Long    = System.nanoTime / 1000000
+  def systemMillis        : Long    = Repeatable.nanoTime / 1000000
   def frameMaxMs          : Long    = frameTimes.max
   def frameMeanMs         : Long    = frameTimes.iterator.map(Math.min(_, 100L)).sum / Math.min(Math.max(1, With.frame), frameTimes.length)
   def frameElapsedMs      : Long    = Math.max(0, systemMillis - frameStartMs)

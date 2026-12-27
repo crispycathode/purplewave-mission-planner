@@ -108,6 +108,7 @@ class PlacementQuery {
     if (requirements.zone.nonEmpty    && ! requirements.zone.contains(tile.zone)) return false
     if (requirements.base.nonEmpty    && ! requirements.base.exists(tile.base.contains)) return false
     if (requirements.tile.nonEmpty    && ! requirements.tile.contains(tile)) return false
+    if (Campaign.Economy.improvised.contains(tile)) return true
     if ( ! requirements.labelYes.forall(With.placement.at(tile).requirement.labels.contains)) return false
     if (    requirements.labelNo.exists(With.placement.at(tile).requirement.labels.contains)) return false
     true
@@ -130,7 +131,7 @@ class PlacementQuery {
   }
 
   def townHallFoundations: Seq[Foundation] = {
-    With.geography.preferredExpansionsOurs
+    ?(Campaign.Campaign.active && With.geography.ourBases.exists(_.townHall.isDefined), With.geography.sitesOurs, With.geography.preferredExpansionsOurs)
       .map(_.townHallTile)
       .map(With.placement.get)
       .flatten

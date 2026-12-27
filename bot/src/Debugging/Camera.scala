@@ -45,6 +45,7 @@ class Camera extends TimedTask {
     }
 
     if ( ! With.configuration.camera) { return }
+    if (missionHasScreen()) { return }
 
     val interestGain  = 1.0 / impatienceFrames
     val interestDecay = 2 * interestGain
@@ -57,7 +58,7 @@ class Camera extends TimedTask {
         (unit, interest)
       }).toMap
     
-    val eligibleUnits       = With.units.ours.filter(_.isNone(Protoss.Interceptor, Protoss.Scarab, Terran.SpiderMine))
+    val eligibleUnits       = With.units.ours.filter(_.isNone(Protoss.Interceptor, Protoss.Scarab, Terran.SpiderMine)).filter(u => ! Campaign.Campaign.active || ! With.blackboard.wantToAttack() || With.tactics.attackSquad.units.isEmpty || With.tactics.attackSquad.units.contains(u))
     val unitInterests       = eligibleUnits.map(unit => (unit, totalInterest(unit)))
     val mostInterestingUnit = Maff.maxBy(unitInterests)(_._2)
     
@@ -78,6 +79,20 @@ class Camera extends TimedTask {
     visibleUnits  = With.units.inTileRectangle(visibleArea).filter(_.visible).toSet
   }
   
+  /** Mission scripts move the screen too, and wait for it to arrive before going on, even to the victory.
+    * If the screen is not where we left it, leave it alone for a while. */
+  private var put         : Option[(Int, Int)] = None
+  private var yieldUntil  : Int                = 0
+  private def missionHasScreen(): Boolean = Campaign.Campaign.active && (Campaign.Campaign.plan.exists(_.holdScreenOn.isDefined) || {
+    val at = With.game.getScreenPosition
+    if (put.exists(p => Math.abs(p._1 - at.x) > 32 || Math.abs(p._2 - at.y) > 32)) {
+      if (With.frame >= yieldUntil) With.logger.debug(f"CAMPAIGN mission moved the screen: ours $put, now $at")
+      yieldUntil = With.frame + 24 * 20
+    }
+    put = None
+    With.frame < yieldUntil
+  })
+
   def focusOn(unit: UnitInfo): Unit = {
     if (With.framesSince(focusFrame) < refocusLimit) return
     focusUnit = unit
@@ -98,6 +113,11 @@ class Camera extends TimedTask {
       val tweenFraction = Math.max(0.0, Math.min(1.0, (With.framesSince(focusFrame) + 1).toDouble / tweenFrames))
       val tweenPoint    = tweenFrom.project(focus, tweenFrom.pixelDistance(focus) * tweenFraction)
       With.viewport.centerOn(tweenPoint)
+      if (Campaign.Campaign.active) {
+        val x = Math.max(0, Math.min(32 * With.mapTileWidth  - 640, tweenPoint.x - With.configuration.cameraViewportWidth  / 2))
+        val y = Math.max(0, Math.min(32 * With.mapTileHeight - 374, tweenPoint.y - With.configuration.cameraViewportHeight / 2))
+        put = Some((x, y))
+      }
     }
   }
 }

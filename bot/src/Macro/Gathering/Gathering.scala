@@ -13,7 +13,9 @@ import Utilities.Time.Forever
 import scala.collection.mutable
 
 class Gathering extends TimedTask with AccelerantMinerals with Zippers {
-  private def isValidBase     (base: Base): Boolean = base.townHall.exists(t => t.isOurs && (t.openForBusiness || t.remainingCompletionFrames < 360))
+  private def isValidBase     (base: Base): Boolean = base.townHall.exists(t => t.isOurs && ours(t) && (t.openForBusiness || t.remainingCompletionFrames < 360))
+  // A town hall of another race whose own workers have a standing order to mine there is no business of ours
+  private def ours(hall: UnitInfo): Boolean = hall.unitClass.race == With.self.raceCurrent || ! With.blackboard.orders().exists(_.work)
   private def isValidResource (unit: UnitInfo): Boolean = isValidMineral(unit) || isValidGas(unit)
   private def isValidMineral  (unit: UnitInfo): Boolean = unit.alive && (unit.base.exists(longDistanceBases.contains) || unit.base.exists(isValidBase)) && unit.mineralsLeft > 0
   private def isValidGas      (unit: UnitInfo): Boolean = unit.alive && (unit.base.exists(longDistanceBases.contains) || unit.base.exists(isValidBase)) && unit.isOurs && unit.unitClass.isGas && unit.remainingCompletionFrames < 24 * 5
@@ -42,7 +44,7 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
     basesWithMinerals ++ omitted.map(b => (b, Vector.empty)).toMap
   }
 
-  private lazy val gasSlots: Map[Base, Vector[Slot]] = With.geography.bases.map(b => (b, Vector[Slot]())).toMap ++ // Not all bases have gas! Make sure map contains them
+  private lazy val gasSlots: mutable.Map[Base, Vector[Slot]] = new mutable.HashMap[Base, Vector[Slot]] ++ With.geography.bases.map(b => (b, Vector[Slot]())).toMap ++ // Not all bases have gas! Make sure map contains them
     With.units.neutral.filter(_.gasLeft > 0)
       .groupBy(m => m.base.getOrElse(With.geography.bases.minBy(_.heart.groundPixels(m.pixel))))
       .map(group => {
@@ -81,7 +83,7 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
     val basesBefore = bases
     bases = With.geography.bases.filter(isValidBase) // Geography.ourBases may not be valid on frame 0
     if (bases.isEmpty) { // Yikes. Wait for a base to finish or just go attack
-      val goal = Maff.minBy(With.units.ours.filter(_.unitClass.isTownHall))(u => 10000 * u.remainingCompletionFrames + u.id).map(_.pixel).getOrElse(With.scouting.enemyHome.center)
+      val goal = Maff.minBy(With.units.ours.filter(_.unitClass.isTownHall))(u => 10000 * u.remainingCompletionFrames + u.id).map(_.pixel).getOrElse(?(Campaign.Campaign.active, With.geography.home, With.scouting.enemyHome).center) // In a mission they are to found a base yet
       workers.foreach(_.intend(this).setTerminus(goal))
       return
     }
@@ -93,8 +95,9 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
         ! isValidBase(s._1)
         &&   ( ! With.enemies.exists(_.isTerran) || ! With.units.existsEnemy(Terran.Vulture) || s._1.metro.bases.contains(With.geography.ourMain))
         &&   s._1.mineralsLeft > 0
+        && ( ! Campaign.Campaign.active || Campaign.Economy.open(s._1) && bases.exists(baseCosts(_, s._1) < 32 * 64)) // Not one after another through the enemy
         && ! s._1.owner.isEnemy
-        &&   s._1.townHall.forall(_.isOurs)) // With unoccupied/incomplete bases
+        &&   s._1.townHall.forall(h => h.isOurs && ours(h))) // With unoccupied/incomplete bases
       .map(p => (p._1, p._2, bases.map(b2 => baseCosts(b2, p._1)).min)) // associate each with the score to the closest extant base
       .filter(p => mineralSlotCount < 14
         ||p._1.isBackyard
@@ -114,7 +117,13 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
       slotsToReplace.foreach(slot => {
         slotsByResource.remove(slot.resource).foreach(slotsByResource(ourGas) = _)
         slot.resource = ourGas
-      })})
+      })
+      // A gas pump that was handed to us (campaign rescue) was never a neutral geyser, so give it slots
+      if ( ! slotsByResource.contains(ourGas)) {
+        val slots = (0 until ourGas.gasMinersRequired).map(new Slot(ourGas, _)).toVector
+        slotsByResource(ourGas) = slots
+        gasSlots(slots.head.base) = gasSlots.getOrElse(slots.head.base, Vector.empty) ++ slots
+      }})
 
     // Respect gas limitations
     // - If our gas is below our floor,       use maximum gas worker count
@@ -135,6 +144,8 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
     gasIsCappedOnQuantity     = With.self.gas >= gasGoalMinimum && gasWorkersHardMaximum > 0
 
     if (doInitialSplit()) return
+
+    assignments.view.filter(a => ! a._1.alive && longDistanceBases.contains(a._2.base)).map(_._2.base).toVector.distinct.foreach(Campaign.Economy.workerLost)
 
     // Unassign workers doing something invalid
     assignments.view.filterNot(a => isValidResource(a._2.resource)).map(_._1).foreach(unassignWorker)

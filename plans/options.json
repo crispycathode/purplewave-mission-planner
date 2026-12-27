@@ -1,0 +1,164 @@
+[
+  {
+    "name": "auto",
+    "type": "switch",
+    "range": null,
+    "default": "on without a plan file",
+    "does": "the bot fills in whatever the plan does not say (AutoPlan.scala), once it has a base",
+    "live": false,
+    "helps": {}
+  },
+  {
+    "name": "army",
+    "type": "number",
+    "range": [20, 80],
+    "default": "28 + 0.6 for each enemy building on the map, at most 62",
+    "does": "how many set out",
+    "live": true,
+    "helps": {"losing fights": "more", "silent waiting: army": "less"}
+  },
+  {
+    "name": "retreat",
+    "type": "number",
+    "range": [5, 40],
+    "default": "a third of army; 20 with a plan file",
+    "does": "an army smaller than this goes home to grow",
+    "live": true,
+    "helps": {"losing fights": "more", "silent waiting: army": "less"}
+  },
+  {
+    "name": "learn",
+    "type": "number",
+    "range": [1.0, 1.6],
+    "default": "1.25; 1 with a plan file",
+    "does": "after an army came home beaten, the next is so many times larger",
+    "live": true,
+    "helps": {"losing fights": "more"}
+  },
+  {
+    "name": "patience",
+    "type": "number",
+    "range": [60, 600],
+    "default": 180,
+    "does": "seconds without any gain before the next idea is tried. 0 (never) with a plan file",
+    "live": true,
+    "helps": {"silent waiting: army": "less", "indecision": "more"}
+  },
+  {
+    "name": "waitAtHome",
+    "type": "switch",
+    "range": null,
+    "default": "on; off with a plan file",
+    "does": "the waiting army guards the first way out of our base",
+    "live": true,
+    "helps": {"losing fights": "on"}
+  },
+  {
+    "name": "cannons",
+    "type": "number",
+    "range": [0, 6],
+    "default": 0,
+    "does": "Cannons at each base and weapons before units. Ignored where production has its own Cannons",
+    "live": true,
+    "helps": {"losing fights": "more", "silent waiting: production": "less"}
+  },
+  {
+    "name": "conquer",
+    "type": "places",
+    "range": null,
+    "default": "enemy bases on the way to the goal, nearest first",
+    "does": "enemy bases to destroy first, in order",
+    "live": false,
+    "helps": {"losing fights": "more"}
+  },
+  {
+    "name": "clearFirst",
+    "type": "places",
+    "range": null,
+    "default": "none",
+    "does": "places to take before the goals",
+    "live": false,
+    "helps": {"losing fights": "more"}
+  },
+  {
+    "name": "production",
+    "type": "object",
+    "range": null,
+    "default": "see AutoPlan.production",
+    "does": "what to build, in order (Production.scala)",
+    "live": false,
+    "helps": {}
+  },
+  {
+    "name": "orders",
+    "type": "list",
+    "range": null,
+    "default": "see AutoPlan.orders",
+    "does": "standing orders for kinds of units (TacticOrders.scala)",
+    "live": false,
+    "helps": {"protected hero lost": "more"}
+  },
+  {
+    "name": "keepClear",
+    "type": "places",
+    "range": null,
+    "default": "the gaps near home on the way to the goals",
+    "does": "boxes of tiles where we build nothing",
+    "live": false,
+    "helps": {"silent waiting: army": "more"}
+  },
+  {
+    "name": "marchAt",
+    "type": "number",
+    "range": [20, 80],
+    "default": 50,
+    "does": "how many set out, half as many again after a defeat. Ignored if army is set. Not read without a plan file, where the bot sets army: the director leaves it alone",
+    "live": true,
+    "helps": {}
+  },
+  {
+    "name": "neverBelow",
+    "type": "number",
+    "range": [0, 70],
+    "default": 35,
+    "does": "a stalled army smaller than this stays at home. Only with marchAt. Not read without a plan file, where the bot sets army: the director leaves it alone",
+    "live": true,
+    "helps": {}
+  },
+  {
+    "name": "holdScreen",
+    "type": "switch",
+    "range": null,
+    "default": "off",
+    "does": "keep a script waiting by holding the screen elsewhere",
+    "live": false,
+    "helps": {}
+  },
+  {
+    "name": "escortAtOnce",
+    "type": "switch",
+    "range": null,
+    "default": "off",
+    "does": "people who must be brought somewhere go at once",
+    "live": false,
+    "helps": {"protected hero lost": "off"}
+  },
+  {
+    "name": "production.gasMost",
+    "type": "number",
+    "range": [200, 1500],
+    "default": 500,
+    "does": "above this much gas, with under 300 minerals, the gas workers go back to minerals",
+    "live": false,
+    "helps": {"silent waiting: army": "less"}
+  },
+  {
+    "name": "production.gatesPerBase",
+    "type": "number",
+    "range": [3, 8],
+    "default": 5,
+    "does": "Gateways: two and so many for each base with minerals, unless there are 800 minerals in hand",
+    "live": false,
+    "helps": {"silent waiting: army": "more"}
+  }
+]

@@ -1,0 +1,28 @@
+# Made here: game files, played games, builds
+private/
+out/
+build/
+wins/
+bot/target/
+game/jre/
+game/*.dll
+work/
+__pycache__/
+
+# Blizzard's files, and what is made from them
+*.rep
+*.scm
+*.scx
+*.chk
+*.mpq
+*.mp4
+*.wav
+*.ogg
+
+# Files of assistants and editors
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor*
+handover.md
+.idea/

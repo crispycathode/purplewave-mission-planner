@@ -160,6 +160,7 @@ abstract class UnitInfo(val bwapiUnit: bwapi.Unit, val id: Int) extends UnitProx
   private val canMoveCache = new Cache(() =>
     (unitClass.canMove || (unitClass.isBuilding && flying))
     && unitClass.topSpeed > 0
+    && Campaign.Campaign.mayMove(this)
     && canDoAnything
     && ! burrowed
     && ! Terran.SiegeTankSieged(this))
@@ -308,6 +309,7 @@ abstract class UnitInfo(val bwapiUnit: bwapi.Unit, val id: Int) extends UnitProx
   private val canAttackCache = new Cache(() =>
     (unitClass.rawCanAttack || (is(Terran.Bunker) && (isEnemy || friendly.exists(_.loadedUnits.exists(_.canAttack)))))
     && (flying || ! underDisruptionWeb)
+    && Campaign.Campaign.mayAttack(this)
     && canDoAnything)
 
   @inline final def canAttack(enemy: CombatUnit): Boolean = canAttack(enemy, assumeDetection = false)

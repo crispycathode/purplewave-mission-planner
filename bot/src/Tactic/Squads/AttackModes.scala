@@ -3,6 +3,7 @@ package Tactic.Squads
 object AttackModes {
   trait AttackMode
   object YOLO         extends AttackMode { override val toString = "AllIn"    }
+  object Objective    extends AttackMode { override val toString = "Objective" }
   object RazeBase     extends AttackMode { override val toString = "Raze"     }
   object RazeProxy    extends AttackMode { override val toString = "Deprox"   }
   object PushMain     extends AttackMode { override val toString = "PushMain" }

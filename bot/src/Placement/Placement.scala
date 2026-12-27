@@ -176,6 +176,7 @@ class Placement extends Fitter {
   }
 
   def fitWall(zone: Zone): Unit = {
+    if (Campaign.Campaign.active) return // Slow, and only of use in multiplayer openings
     val wallFinder = FindWall(zone)
     wallFinder.flatMap(_.wall).map(_.toFit).foreach(index)
     wallFinders ++= wallFinder

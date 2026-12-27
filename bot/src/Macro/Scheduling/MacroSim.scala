@@ -62,7 +62,7 @@ final class MacroSim {
     val initialState = initialStep.state
     initialState.minerals           = With.self.minerals
     initialState.gas                = With.self.gas
-    initialState.supplyAvailable    = Math.min(400, With.units.ours.filter(u => u.complete || u.isAny(Zerg.Lair, Zerg.Hive)).map(_.unitClass.supplyProvided400).sum)
+    initialState.supplyAvailable    = Math.min(400, With.units.ours.filter(u => u.unitClass.race == With.self.raceCurrent).filter(u => u.complete || u.isAny(Zerg.Lair, Zerg.Hive)).map(_.unitClass.supplyProvided400).sum)
     initialState.supplyUsed         = With.self.supplyUsed400
     initialState.mineralPatches     = With.self.bases.view.map(_.minerals.count(_.mineralsLeft >= 8)).sum
     initialState.geysers            = With.self.bases.view.map(_.gas.count(g => g.isOurs && g.complete && g.gasLeft > 0)).sum
@@ -106,7 +106,7 @@ final class MacroSim {
           event.dProducer1          = finalClass
           event.dProducer1N         = finalClass.copiesProduced
           if (u.isNone(Zerg.Lair, Zerg.Hive)) {
-            event.dSupplyAvailable += finalClass.supplyProvided400
+            event.dSupplyAvailable += (if (finalClass.race == With.self.raceCurrent) finalClass.supplyProvided400 else 0) // Each race has its own supply
           }
         }
         if (u.upgrading) {

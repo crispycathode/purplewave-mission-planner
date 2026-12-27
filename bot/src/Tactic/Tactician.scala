@@ -43,10 +43,16 @@ final class Tactician extends TimedTask {
   // Priority tactics //
   /////////////////////
 
+          val escort                    = addPriorityTactic(new Campaign.TacticEscort)
+          val airlift                   = addPriorityTactic(new Campaign.TacticAirlift)
+          val run                       = addPriorityTactic(new Campaign.TacticRun)
+          val raid                      = addPriorityTactic(new Campaign.TacticRaid)
+          val orders                    = addPriorityTactic(new Campaign.TacticOrders)
           val workerRush                = addPriorityTactic(new WorkerRush)
           val pylonBlock                = addPriorityTactic(new TacticPylonBlock)
   private val relocateMinedOutMain      = addPriorityTactic(new TacticExpandByLiftoff)
           val produce: Produce          = addPriorityTactic(new Produce)
+  private val buildAnyway               = addPriorityTactic(new Campaign.TacticBuildAnyway)
           val acePilots                 = addPriorityTactic(new SquadAcePilots)
   private val cannonRushMaximum         = addPriorityTactic(new MaximumCannonRush)
   private val clearBurrowedBlockers     = addPriorityTactic(new SquadClearExpansionBlockers)

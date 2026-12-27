@@ -1,0 +1,4 @@
+{
+  "build": {"never": ["Photon Cannon"]},
+  "attack": {"never": ["Zealot"]}
+}

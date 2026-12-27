@@ -95,7 +95,8 @@ class Strategist extends StrategyDatabase with RecentFingerprints with GameFeatu
   private lazy val _standardGameplan = new StandardGameplan
   private var _lastStrategyWithCustomGameplan: Option[Strategy] = None
   private var _lastCustomGameplan: Option[Plan] = None
-  def gameplan: Plan = {
+  def gameplan: Plan = Campaign.Campaign.plan.getOrElse(standardGameplan)
+  private def standardGameplan: Plan = {
     val selectedStrategyWithCustomGameplan = strategiesSelected.find(_.gameplan.isDefined)
     if (selectedStrategyWithCustomGameplan.isDefined) {
       selectedStrategyWithCustomGameplan.get.activate()

@@ -63,6 +63,7 @@ package Micro {
         case _ => null
       }
       set(u, "bwapiUnit", api)
+      set(u, "_intent", new Micro.Agency.Intention) // Commander reads it; a unit made without its constructor has none
       set(u, "_unitClass", Protoss.Dragoon)
       set(u, "_pixel", Pixel(1700, 650))
       // Isolate command dispatch from terrain routing, which has its own integration tests.

@@ -162,6 +162,11 @@ class Architecture {
       }
     }
 
+    // A geyser or a town hall has one place only, and a way that leads past it is no reason to go without
+    if ( ! building.isGas && ! building.isTownHall && Campaign.Campaign.keepClear.exists(_.intersects(new Mathematics.Points.TileRectangle(topLeft, width, height)))) {
+      return ArchitecturalAssessment.Invalid
+    }
+
     val zone = topLeft.zone
     if (zone.island
       && ! Plasma()

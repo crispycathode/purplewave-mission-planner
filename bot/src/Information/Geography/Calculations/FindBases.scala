@@ -19,7 +19,7 @@ object FindBases {
   def apply(): Iterable[Tile] = {
     
     // Start locations are free base placements.
-    val startTiles    = With.game.getStartLocations.asScala.map(new Tile(_)).toArray
+    val startTiles    = With.geography.startLocations.toArray
     val startPixels   = startTiles.map(Protoss.Nexus.tileArea.add(_).center)
   
     // Get every resource on the map

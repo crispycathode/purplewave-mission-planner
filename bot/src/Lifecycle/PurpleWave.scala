@@ -27,16 +27,27 @@ class PurpleWave extends DefaultBWListener {
         With.units.onStart()
         With.grids.creep.update()
         With.geography.onStart()
-      })})
+      })
+      // By itself, so that no error above can leave a game without its limits
+      tryCatch(() => Campaign.Campaign.onStart())
+    })
   }
 
   override def onFrame(): Unit = {
+    val began = System.nanoTime
+    if (Campaign.Campaign.active) tryCatch(() => Campaign.Tape.onFrame())
+    if ( ! Campaign.Campaign.active || Campaign.Tape.thinking) think()
+    Campaign.Campaign.workedNanos += System.nanoTime - began
+  }
+
+  private def think(): Unit = {
     timeFrameZero(() => {
       tryCatch(() => {
         With.performance.startFrame()
         With.onFrame()
         With.latency.onFrame()
         With.units.onFrame()
+        Campaign.Campaign.onFrame()
         With.gathering.updateAccelerantPixels()
         With.lambdas.onFrame()
         With.tasks.run(With.performance.msBeforeTarget)
@@ -74,6 +85,7 @@ class PurpleWave extends DefaultBWListener {
   override def onEnd(isWinner: Boolean): Unit = {
     tryCatch(() => {
       With.logger.debug(f"Game ended in ${?(isWinner, "victory", "defeat")}")
+      Campaign.Campaign.onEnd(isWinner)
       With.history.onEnd(isWinner)
       With.gathering.onEnd()
       With.storyteller.onEnd()

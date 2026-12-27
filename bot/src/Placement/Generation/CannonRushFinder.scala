@@ -286,7 +286,7 @@ object CannonRushFinder {
   }
 
   def find(base: Base, placement: Placement): Option[CannonRushPlacement] = {
-    val started = System.nanoTime()
+    val started = Performance.Repeatable.nanoTime
     if (base.minerals.isEmpty) {
       With.logger.debug(f"CANNON_RUSH_FAILURE base=${base.name} description=${base.description} heart=${base.heart} reason=no-minerals")
       return None
@@ -311,14 +311,14 @@ object CannonRushFinder {
         if (isSafe(configuration, attackGrids)) {
           val orderedPylons = configuration.sortBy(_.tileDistanceSquared(With.geography.home))
           val orderedFit = makeFit(cannon, orderedPylons)
-          val elapsedMs = (System.nanoTime() - started) / 1000000L
+          val elapsedMs = (Performance.Repeatable.nanoTime - started) / 1000000L
           With.logger.debug(f"CANNON_RUSH_SUCCESS base=${base.name} description=${base.description} heart=${base.heart} cannon=$cannon pylons=${orderedPylons.mkString(",")} candidates=${cannons.length} configurations=$configurations milliseconds=$elapsedMs")
           return Some(CannonRushPlacement(base, cannon, orderedPylons, orderedFit))
         }
       }
       cannonIndex += 1
     }
-    val elapsedMs = (System.nanoTime() - started) / 1000000L
+    val elapsedMs = (Performance.Repeatable.nanoTime - started) / 1000000L
     With.logger.debug(f"CANNON_RUSH_FAILURE base=${base.name} description=${base.description} heart=${base.heart} candidates=${cannons.length} configurations=$configurations milliseconds=$elapsedMs")
     None
   }

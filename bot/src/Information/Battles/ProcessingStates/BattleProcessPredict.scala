@@ -3,6 +3,7 @@ package Information.Battles.ProcessingStates
 import Information.Battles.Prediction.Skimulation.Skimulator
 import Information.Battles.Types.Battle
 import Lifecycle.With
+import Performance.Repeatable
 
 class BattleProcessPredict extends BattleProcessState {
   var battles: Seq[Battle] = _
@@ -19,7 +20,7 @@ class BattleProcessPredict extends BattleProcessState {
           With.simulation.shouldReset = true
         }
 
-        if (With.configuration.simulationAsynchronous) {
+        if (With.configuration.simulationAsynchronous && ! Repeatable.on) {
           With.simulation.runAsynchronously()
         } else {
           With.simulation.step()

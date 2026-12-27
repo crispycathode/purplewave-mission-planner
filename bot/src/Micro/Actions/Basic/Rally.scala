@@ -15,6 +15,7 @@ object Rally extends Action {
     && unit.unitClass.isBuilding
     && unit.unitClass.trainsGroundUnits
     && unit.canDoAnything
+    && ! Campaign.Campaign.limits.move.limited // It would walk out units that may not move
   )
   
   override def perform(unit: FriendlyUnitInfo): Unit = {

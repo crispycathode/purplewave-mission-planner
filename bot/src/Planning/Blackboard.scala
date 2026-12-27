@@ -2,6 +2,7 @@ package Planning
 
 import Information.Geography.Types.Base
 import Lifecycle.With
+import Mathematics.Points.Pixel
 import ProxyBwapi.Buildable
 import ProxyBwapi.UnitClasses.UnitClass
 import Utilities.{?, Property}
@@ -20,6 +21,13 @@ class Blackboard {
   }
 
   val status                  : Property[Seq[String]]       = add(new Property(Seq.empty))
+  val attackDestination       : Property[Option[Pixel]]     = add(new Property(None))
+  val airlift                 : Property[Option[Campaign.Airlift]] = add(new Property(None))
+  val pressOn                 : Property[Boolean]           = add(new Property(false))
+  val run                     : Property[Option[Campaign.Run]] = add(new Property(None))
+  val raid                    : Property[Option[Campaign.Raid]] = add(new Property(None))
+  val orders                  : Property[Seq[Campaign.StandingOrder]] = add(new Property(Seq.empty))
+  val escorts                 : Property[Seq[Campaign.Escort]] = add(new Property(Seq.empty))
   val aggressionRatio         : Property[Double]            = add(new Property(1.0))
   val wantToAttack            : Property[Boolean]           = add(new Property(false))
   val wantToHarass            : Property[Boolean]           = add(new Property(false))
@@ -48,6 +56,8 @@ class Blackboard {
   val maximumArchonEnergy     : Property[Int]               = add(new Property(50))
   val floatableBuildings      : Property[Vector[UnitClass]] = add(new Property(Vector.empty))
   val toCancel                : Property[Vector[Buildable]] = add(new Property(Vector.empty))
+  /** Guard the first way out of the base, not the best choke within four zones, which may be half way to the enemy. */
+  val guardNear               : Property[Boolean]           = add(new Property(false))
   val basesToHold             : Property[Vector[Base]]      = add(new Property(Vector.empty))
   val cannonRushBase          : Property[Option[Base]]      = add(new Property(None))
   val cannonRushMaximum: Property[Boolean] = add(new Property(false))

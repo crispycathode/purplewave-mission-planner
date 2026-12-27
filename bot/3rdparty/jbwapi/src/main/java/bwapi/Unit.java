@@ -2130,6 +2130,10 @@ public class Unit implements Comparable<Unit> {
             }
         }
 
+        if (!CommandGate.allows(command.unit, command)) {
+            return false;
+        }
+
         if (game.isLatComEnabled()) {
             new CommandTemp(command, game).execute();
         }

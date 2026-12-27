@@ -17,7 +17,7 @@ import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 
 class WallFinder(zone: Zone, exit: Edge, entrance: Tile, constraints: Seq[WallConstraint], filler: WallFiller) {
-  private val startedNanos                = System.nanoTime()
+  private val startedNanos                = Performance.Repeatable.nanoTime
   private val searchDeadlineNanos         = startedNanos + 45000000000L
   private val overallDeadlineNanos        = startedNanos + 58000000000L
   private val maxCandidatesPerPermutation = 64
@@ -37,7 +37,7 @@ class WallFinder(zone: Zone, exit: Edge, entrance: Tile, constraints: Seq[WallCo
     placeRequiredBuildings()
     selectWallWithFiller()
     wall.foreach(assignOutsideHallway)
-    metrics.milliseconds = (System.nanoTime() - startedNanos) / 1000000L
+    metrics.milliseconds = (Performance.Repeatable.nanoTime - startedNanos) / 1000000L
     wall
   }
 
@@ -62,7 +62,7 @@ class WallFinder(zone: Zone, exit: Edge, entrance: Tile, constraints: Seq[WallCo
     var candidatesThisConstraint  = 0
     var candidatesThisPermutation = 0
 
-    def searchExpired: Boolean = System.nanoTime() >= searchDeadlineNanos
+    def searchExpired: Boolean = Performance.Repeatable.nanoTime >= searchDeadlineNanos
 
     def constraint: WallConstraint = wallInProgress.constraint
     def pickNextConstraint(): Unit = {
@@ -376,7 +376,7 @@ class WallFinder(zone: Zone, exit: Edge, entrance: Tile, constraints: Seq[WallCo
         val filled = new ArrayBuffer[Wall]()
         group._2.sortBy(_.score).foreach(required => if (
           filled.length < maxFillerFinalists &&
-          (filled.isEmpty || System.nanoTime() < overallDeadlineNanos)) {
+          (filled.isEmpty || Performance.Repeatable.nanoTime < overallDeadlineNanos)) {
           val candidate = new Wall(required)
           wall = Some(candidate)
           metrics.finalistsEvaluated += 1
