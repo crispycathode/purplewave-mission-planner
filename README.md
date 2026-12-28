@@ -1,34 +1,41 @@
 # PurpleWave mission planner
 
-This is [PurpleWave](https://github.com/dgant/PurpleWave), a StarCraft: Brood War bot by Dan Gant, extended with a mission
-planner so that it plays the ten Protoss missions of the original campaign. It plays the real game, version 1.16.1, through
-BWAPI, under Wine in Docker.
+This is [PurpleWave](https://github.com/dgant/PurpleWave), a StarCraft: Brood War bot by Dan Gant, extended with a
+mission planner so that it plays the campaigns of StarCraft and Brood War. It plays the real game, version 1.16.1,
+through BWAPI, under Wine in Docker. It has won each of the 57 missions at least once: those of the six campaigns, and
+the Brood War bonus mission. A mission counts as won if it was won once, so this says nothing about how often the bot
+would win it.
 
-Video: (link to follow)
+From [crispycathode.com](https://crispycathode.com).
+
+## Video
+
+The bot playing all six campaigns, one winning game of each mission: https://www.youtube.com/watch?v=HlgqRzm2Mgg
 
 ## Results
 
-One build of the bot, without any plan file, won all ten missions, each on its first try. Each win started from the
-mission's real start, with no unit limits. The same build was later played with a second seed on some of the missions.
+### The Protoss campaign of the original StarCraft
 
-| Mission | Frame of the win (seed 1) | Second seed |
-|---|---|---|
-| 1 | 20255 | won at frame 16866 |
-| 2 | 17138 | won at frame 18229 |
-| 3 | 26785 | won at frame 37356 |
-| 4 | 54306 | not played |
-| 5 | 1354 | not played |
-| 6 | 87825 | won at frame 73806 |
-| 7 | 34549 | won at frame 24028 |
-| 8 | 39227 | not played |
-| 9 | 34040 | not played |
-| 10 | 23321 | not won; stopped at frame 47040 after a long stretch without progress |
+One build of the bot, without any plan file, won all ten missions. Each win started from the mission's real start, with no
+unit limits.
 
-These are single games, not win rates. About 24 frames make one second of game time at the Fastest setting. The games were
-played before the source was tidied for publication.
+| Mission | Frame of the win |
+|---|---|
+| 1 | 20255 |
+| 2 | 17138 |
+| 3 | 26785 |
+| 4 | 54306 |
+| 5 | 1354 |
+| 6 | 87825 |
+| 7 | 34549 |
+| 8 | 39227 |
+| 9 | 34040 |
+| 10 | 23321 |
 
-Some missions were also won under unit limits, again without a plan file. Each entry is one game, the first one played to
-its end under that limit. One earlier try at mission 5 was stopped because of a fault in our code.
+These are single games, not win rates: another game of the same mission by the same build can be lost, and one of mission 10
+was not won. About 24 frames make one second of game time at the Fastest setting.
+
+Some missions were also won under unit limits, again without a plan file. Each entry is one game.
 
 | Limit (`limits/`) | Missions won | Not won |
 |---|---|---|
@@ -36,17 +43,90 @@ its end under that limit. One earlier try at mission 5 was stopped because of a 
 | `dragoons-only` | 1, 5, 7, 10 | |
 | `only-dragoons-move` | 3 | |
 | `zealots-may-not-attack` (and no Photon Cannons) | 2, 3, 5 | |
-| `dragoons-may-not-attack` | 1, 5 | 4 (one try), 10 (two tries, stopped when nearly lost) |
+| `dragoons-may-not-attack` | 1, 5 | 4, 10 |
 
 In mission 5 the bot makes no fighting units, so a limit on building asks nothing of it there. These wins came from several
 versions of the bot.
 
-The same build that won the ten missions also won the campaign's tutorial map, which it had not been developed on, on its
-first try (frame 21545). The game cannot read that map as downloaded, so `make_maps.py` raises its format version from 57
+The same build that won the ten missions also won the campaign's tutorial map, which it had not been developed on (frame
+21545). The game cannot read that map as it is, so `make_maps.py` raises its format version from 57
 to 59 and adds the three settings sections that the newer version needs, each saying to use the game's own values. Nothing
 else in the map is changed.
 
 The logs and replays of these games are not published.
+
+### The other campaigns
+
+After the ten Protoss missions, the bot was set to the original Terran and Zerg campaigns and to the Protoss, Terran and
+Zerg campaigns of Brood War, with the Brood War bonus mission. The aim was one win for each mission. Every one of the 47
+missions was won at least once, from its real start and with no unit limits.
+
+These wins are not like the ten above. Most missions took many tries. The bot was changed between tries, so different
+versions of it won different missions, and no single build won them all. Most missions were won with a plan file
+in `plans/`, written with knowledge of the map; the table says which. Each entry is one game and says nothing about how
+often the bot would win.
+
+| Campaign | Mission | Frame of the win | Plan file |
+|---|---|---|---|
+| Terran | 1 | 7419 | none |
+| Terran | 2 | 13426 | none |
+| Terran | 3 | 29057 | none |
+| Terran | 4 | 3457 | yes |
+| Terran | 5 | 24348 | yes |
+| Terran | 6 | 16149 | yes |
+| Terran | 7 | 1315 | yes |
+| Terran | 8 | 51501 | yes |
+| Terran | 9 | 38656 | yes |
+| Terran | 10 | 39254 | yes |
+| Zerg | 1 | 19024 | none |
+| Zerg | 2 | 21929 | none |
+| Zerg | 3 | 32788 | none |
+| Zerg | 4 | 28572 | yes |
+| Zerg | 5 | 41742 | yes |
+| Zerg | 6 | 32032 | none |
+| Zerg | 7 | 42466 | none |
+| Zerg | 8 | 51234 | yes |
+| Zerg | 9 | 58669 | none |
+| Zerg | 10 | 41429 | none |
+| Brood War Protoss | 1 | 49897 | yes |
+| Brood War Protoss | 2 | 28523 | none |
+| Brood War Protoss | 3 | 34652 | yes |
+| Brood War Protoss | 4 | 5860 | yes |
+| Brood War Protoss | 5 | 22274 | yes |
+| Brood War Protoss | 6 | 14104 | yes |
+| Brood War Protoss | 7 | 19556 | yes |
+| Brood War Protoss | 8 | 36935 | yes |
+| Brood War Terran | 1 | 16828 | yes |
+| Brood War Terran | 2 | 20596 | yes |
+| Brood War Terran | 3 | 46075 | yes |
+| Brood War Terran | 4 | 45217 | yes |
+| Brood War Terran | 5 (version 5a) | 59051 | yes |
+| Brood War Terran | 6 | 26250 | yes |
+| Brood War Terran | 7 | 26562 | yes |
+| Brood War Terran | 8 | 33983 | yes |
+| Brood War Zerg | 1 | 9360 | yes |
+| Brood War Zerg | 2 | 27915 | yes |
+| Brood War Zerg | 3 | 74322 | yes |
+| Brood War Zerg | 4 | 34948 | yes |
+| Brood War Zerg | 5 | 72395 | yes |
+| Brood War Zerg | 6 | 33251 | yes |
+| Brood War Zerg | 7 | 69442 | yes |
+| Brood War Zerg | 8 | 41892 | yes |
+| Brood War Zerg | 9 | 26064 | yes |
+| Brood War Zerg | 10 | 62834 | yes |
+| Brood War | Bonus mission | 13143 | yes |
+
+Some notes on these games:
+
+- Brood War Zerg mission 4 has six versions, one for each number of Command Centers infested in mission 3. Mission 3 was
+  won with none infested, and mission 4 was played in the version that follows from that (`XZerg04a`).
+- The plan for Brood War Terran mission 3 needs `--speed 42`, and a long limit because the game then runs slowly:
+  `python3 tools/play.py XTerran03 --speed 42 --limit 2700`. At the usual speed the mission's script hands over the base
+  too late.
+- Several wins were narrow.
+- The code in this repository is the merged work of all those versions. Most of the wins have not been repeated on it.
+- InsanityBot by Joshua Nestman (insanityspreadr) completed the Brood War Terran campaign first, in April 2023
+  ([videos](https://www.youtube.com/playlist?list=PL_4G4LQw67xkLgibr62fPyf1C4alYJ7ki)).
 
 ## Conditions
 
@@ -93,15 +173,22 @@ To play, first build the game image, with your base image and `game/jre/` in pla
 docker build -t pw-campaign:dev game
 ```
 
-Then bring the mission files from your own copy of StarCraft. The campaign's missions are inside the game's data archives,
-each as a file `staredit/scenario.chk` in a folder named after the mission (`campaign/protoss/protoss01/` and so on). Extract
-them with an MPQ tool, then give the folder that holds them to the import script. It searches the folder to any depth,
-copies each mission to `private/chk/`, and the second script wraps them as maps in `private/maps/`:
+Then bring the mission files from your own copy of StarCraft. The missions are inside the game's data archives, each as a
+file `staredit/scenario.chk` in a folder of its own. The folders of the campaigns are `protoss`, `terran` and `zerg` for the
+original game, and `EXPProtoss`, `EXPTerran` and `EXPZerg` for Brood War, all in the folder `campaign`. Extract them with an
+MPQ tool and keep these folders as they are, because the import script takes the missions' names from them. Then give it the
+folder that holds them, which may be `campaign` or the folder of one campaign. It copies each mission to `private/chk/`, and
+the second script wraps them as maps in `private/maps/`:
 
 ```
-python3 tools/maps/import_missions.py /path/to/extracted/campaign/protoss
+python3 tools/maps/import_missions.py /path/to/extracted/campaign
 python3 tools/maps/make_maps.py
 ```
+
+The names are `Protoss01`, `Terran01`, `Zerg01` and so on for the original campaigns, with an `X` in front for Brood War
+(`XProtoss01`). Three Brood War names differ: the fifth Terran mission is `XTerran05a` or `XTerran05b`, the fourth Zerg
+mission is `XZerg04a` to `XZerg04f`, and the bonus mission is `XBonus`. The game's data has twelve files for the original
+Terran campaign, which plays only ten of them. The script leaves out the other two and numbers the ten as the campaign does.
 
 Then play a mission:
 
@@ -111,18 +198,31 @@ python3 tools/diagnose.py out/try1                         # what went wrong, an
 python3 tools/watch.py                                     # warnings from the games being played now
 ```
 
-A run folder holds `bot.log`, `video.mp4`, `run.json` (what was played, and the result) and, if the game ended by itself,
-the replay. A win also keeps its `bot.jar`. At most six games run at once on a machine (the environment variable
-`PWC_PLACES` changes this), and others wait. `--out` must be a new folder.
+The longest missions need a longer `--limit` than the default. At the default speed 900 seconds are at most 75,000 frames,
+and often far fewer, because the bot slows the game down when many units are on the map. The tables above show how many
+frames each win took; `--limit 2700` leaves room for most of them.
+
+`--film` also makes `film.mp4`, with one picture for every frame of the game. It uses a small library (`game/film.c`)
+that is loaded into the game's process and patches the game's one drawing call, so that each finished picture is copied.
+So that they are not in the pictures, it also stops BWAPI from drawing the bot's debug shapes and texts, and blanks the
+lines with which BWAPI and the launcher greet. It never changes play. `game/build_film.sh` builds it as `game/film.dll`.
+Filming also needs `ffprobe` on your own machine. With `--sound` and `--speed 42` it records the game's sound as well
+(`sound.flac`), for which the base image also needs PulseAudio and Python 3. The film and the sound are kept only if the
+game is won. Both hold Blizzard's work, so they must not be committed either.
+
+A run folder holds `bot.log`, `video.mp4`, `run.json` (what was played, and the result) and, if the game ended by
+itself, the replay. A win also keeps its `bot.jar`. At most six games run at once on a machine (the environment variable
+`PW_MAX_GAMES` changes this), and others wait. `--out` must be a new folder.
 
 Maps, replays, StarCraft's files and the Docker images must not be published or committed. `private/`, `out/`, `build/` and
 `wins/` are kept out of git for this reason.
 
 ## Plans
 
-Without help, the bot reads a mission's own triggers and works out what to do. A file `plans/ProtossNN.json` adds what it
-did not work out. `play.py` uses the mission's file in `plans/` if there is one; `--plan FILE` tries another, and
-`--plans DIR` with an empty folder plays without any. The options are listed in [docs/plans.md](docs/plans.md).
+Without help, the bot reads a mission's own triggers and works out what to do. A file `plans/MISSION.json`, such as
+`plans/Protoss04.json`, adds what it did not work out. `play.py` uses the mission's file in `plans/` if there is one;
+`--plan FILE` uses another, and `--plans DIR` with an empty folder plays without any. The options are listed in
+[docs/plans.md](docs/plans.md).
 
 `python3 tools/maps/route.py RUN_DIR Protoss09 66,118 83,8` finds a route on foot between tiles, where `RUN_DIR` is a run of
 that same mission. `python3 tools/maps/dossier.py Protoss09` writes a summary of a mission to `private/dossiers/`.
