@@ -16,6 +16,7 @@ class PerformanceMonitor {
   private var frameStartMs  : Long  = 0
   var framesOverShort       : Int   = 0
   var framesOver1000        : Int   = 0
+  var framesOver35          : Int   = 0
   var framesOver10000       : Int   = 0
   var lastTaskWarningFrame  : Int   = -1
   var gameStartMs           : Long  = 0
@@ -33,6 +34,7 @@ class PerformanceMonitor {
     frameTimes(With.frame % frameTimes.length) = frameMs
     if (With.frame > 0) {
       if (frameMs >= With.configuration.frameLimitMs) framesOverShort += 1
+      if (frameMs > 35) framesOver35 += 1
       if (frameMs >= 1000)                            framesOver1000  += 1
       if (frameMs >= 10000)                           framesOver10000 += 1
     }
@@ -51,7 +53,9 @@ class PerformanceMonitor {
   def frameBrokeLimit     : Boolean = With.frame > 0 && msBeforeLimit   < 0
   def continueRunning     : Boolean = With.frame == 0 || ! With.configuration.enablePerformancePauses || (msBeforeTarget > 0 && PurpleBWClient.framesBehind() < 1)
 
-  def disqualificationDanger: Boolean = (
+  // In a mission nobody counts slow frames. After 160 of them the bot would put its planning off for up to a minute at a time,
+  // for the rest of the game.
+  def disqualificationDanger: Boolean = ! Campaign.Campaign.active && (
     With.configuration.enablePerformancePauses && ! With.configuration.debugging && (
       disqualified
       || framesOverShort >= 160

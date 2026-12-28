@@ -17,7 +17,7 @@ object Pump {
 
     val canBuild: Boolean = (
       unitClass.buildTechEnabling.forall(MacroFacts.techStarted)
-        && unitClass.buildUnitsEnabling.forall(With.units.existsOurs(_))
+        && unitClass.buildUnitsEnabling.forall(_.withMacroSubstitutes.exists(With.units.existsOurs(_)))
         && unitClass.buildUnitsBorrowed.forall(With.units.existsOurs(_)))
 
     if ( ! canBuild) return

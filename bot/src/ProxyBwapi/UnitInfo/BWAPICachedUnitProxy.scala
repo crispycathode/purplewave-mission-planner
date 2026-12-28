@@ -4,7 +4,7 @@ import Lifecycle.With
 import Mathematics.Points.{Pixel, Tile}
 import ProxyBwapi.ConvertBWAPI
 import ProxyBwapi.Players.{PlayerInfo, Players}
-import ProxyBwapi.Races.{Protoss, Terran}
+import ProxyBwapi.Races.{Protoss, Terran, Zerg}
 import ProxyBwapi.Techs.Tech
 import ProxyBwapi.UnitClasses.{UnitClass, UnitClasses}
 import ProxyBwapi.UnitTracking.Visibility
@@ -168,7 +168,7 @@ abstract class BWAPICachedUnitProxy(bwapiUnit: bwapi.Unit, id: Int) extends Unit
   final def readProxy(): Unit = {
     if (With.frame == 0 || bwapiUnit.exists()) {
       _lastSeen               = With.frame
-      _player                 = Players.get(bwapiUnit.getPlayer)
+      if (bwapiUnit.getPlayer != null) _player = Players.get(bwapiUnit.getPlayer) // In a mission's last scene some units belong to nobody
       changeUnitType(UnitClasses.get(bwapiUnit.getType))
       changeVisibility(Visibility.Visible)
       _pixelObserved          = new Pixel(bwapiUnit.getPosition)
@@ -186,7 +186,8 @@ abstract class BWAPICachedUnitProxy(bwapiUnit: bwapi.Unit, id: Int) extends Unit
       _maelstrommed           = _unitClass.isOrganic    && bwapiUnit.isMaelstrommed
       _stasised               = ! _unitClass.isBuilding && bwapiUnit.isStasised
       _stimmed                = _unitClass.isTerran     && _unitClass.isOrganic && _unitClass.canAttack && bwapiUnit.isStimmed
-      _morphing               = bwapiUnit.isMorphing
+      // The game's interface goes on saying so of some units long after they hatched, and each would then be counted twice
+      _morphing               = bwapiUnit.isMorphing && ! (Campaign.Campaign.active && _unitClass.isZerg && _complete && ! _unitClass.isBuilding && _unitClass != Zerg.Larva && _unitClass != Zerg.Egg && _unitClass != Zerg.LurkerEgg && _unitClass != Zerg.Cocoon)
       _constructing           = _unitClass.isWorker && bwapiUnit.isConstructing
       _repairing              = bwapiUnit.isRepairing
       _teching                = bwapiUnit.isResearching

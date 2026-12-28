@@ -178,7 +178,7 @@ class Architecture {
     val request = BuildingPlacement(topLeft, building)
 
     if (building.isGas) {
-      if ( ! zone.bases.exists(_.gas.exists(_.tileTopLeft == topLeft))) {
+      if ( ! (zone.bases ++ topLeft.base).exists(_.gas.exists(_.tileTopLeft == topLeft))) {
         return ArchitecturalAssessment.IsntGas
       }
       if ( ! gassable(topLeft, Some(request))) {

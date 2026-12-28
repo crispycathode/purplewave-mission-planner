@@ -14,6 +14,9 @@ class Scheduler {
 
   def request(requester: Any, theRequest: RequestBuildable): Unit = {
     if (theRequest.unit.exists(u => u != UnitClasses.None && ! Campaign.Campaign.canMake(u))) return
+    if (theRequest.unit.exists(u => ! u.isBuilding && u.gasValue > 0) && Campaign.Campaign.savingGas) return
+    // Nor what the mission forbids to research: the money would be kept for it for ever
+    if (theRequest.tech.exists( ! Campaign.Campaign.canResearch(_)) || theRequest.upgrade.exists(Campaign.Campaign.mostLevels(_) < theRequest.quantity)) return
     if (theRequest.tech.isDefined || theRequest.quantity > 0 || theRequest == RequestAutosupply) {
       _requests += ScheduleItem(requester, theRequest)
     }

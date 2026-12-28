@@ -36,8 +36,10 @@ object AutoCareful {
       place._1 >= left && place._1 <= right && place._2 >= top && place._2 <= bottom
     def middle: Place = ((left + right) / 2, (top + bottom) / 2)
   }
+
   private def box(json: Json): Box =
     Box(json.at(0).asInteger, json.at(1).asInteger, json.at(2).asInteger, json.at(3).asInteger)
+
   private def far(a: Place, b: Place): Double = Math.hypot(a._1 - b._1, a._2 - b._2)
 
   /** The plan, or nothing if this is not such a mission or no way to the goal can be found. */
@@ -209,8 +211,7 @@ object AutoCareful {
       var route = Vector(start)
       var touch = Vector.empty[Place]
       var ok    = true
-      var last  = false
-      while (ok && !last) way(at, end, shut) match {
+      while (ok) way(at, end, shut) match {
         case Some(rest) =>
           route = route ++ rest
           // A horde sleeps on the way: before it wakes, fetch the friends who stand nearest, unless their kind sets off

@@ -19,12 +19,40 @@ import scala.collection.mutable
   * This object starts what plays the mission, enforces the limits, and writes the log that the tools read.
   */
 object Campaign {
-  var active: Boolean                  = false
-  var mission: String                  = ""
+  var active: Boolean = false
+  var mission: String = ""
+
+  /** The game is being filmed for a video (play.py --film): the camera keeps its shots for longer. */
+  var filmed: Boolean                  = false
   var limits: Limits                   = Limits.free
   var plan: Option[CampaignGameplan]   = None
   private var careful: Option[Careful] = None
-  private var branch: Option[Branch]   = None
+  private var heist: Option[Heist]     = None
+
+  /** "handover" in the plan: {"near": [x, y], "templar": N, "plan": {...}}. Once N High Templar are ours and somebody
+    * of ours stands there, the careful plan leads the party. When it is over the mission planner has the command again.
+    */
+  private var handover: Option[Json] = None
+  private def takeOver(): scala.Unit = {
+    if (careful.exists(_.over)) {
+      careful = None
+      With.logger.debug("CAMPAIGN careful plan is over")
+    }
+    handover.filter(h =>
+      With.frame % 24 == 0 &&
+        With.units.ours.count(u => Protoss.HighTemplar(u)) >= h.at("templar").asInteger &&
+        With.units.ours.exists(_.pixelDistanceCenter(Tile(
+          h.at("near").at(0).asInteger,
+          h.at("near").at(1).asInteger
+        ).center) < 128)
+    ).foreach(h => {
+      handover = None
+      careful = Some(new Careful(h.at("plan")))
+      With.logger.debug("CAMPAIGN careful plan takes over")
+    })
+  }
+
+  private var branch: Option[Branch] = None
 
   /** Ways that our own buildings must not narrow: "keepClear" in the plan, [[x1, y1, x2, y2], ...] in tiles. */
   var keepClear: Vector[TileRectangle] = Vector.empty
@@ -48,18 +76,42 @@ object Campaign {
   def present: Boolean =
     Option(With.bwapiData).exists(_.readFromARWToString("campaign.json").isDefined)
 
-  /** Where the map really has town halls. Its start markers only place the camera, tiles away from any base.
-    * Terrain analysis needs this before onStart.
+  /** Where the map really has town halls. Its start markers only place the camera, tiles away from any base. Terrain
+    * analysis needs this before onStart.
     */
   def mapHalls: Vector[Tile] = Option(With.bwapiData)
     .flatMap(_.readFromARWToString("campaign.json"))
     .map(text => Goal.tiles(Json.read(text).at("brief").at("halls")))
     .getOrElse(Vector.empty)
 
+  /** The game numbers only the players that take part, the map all eight: the map's number of each of the
+    * game's.
+    */
+  private var slots: Vector[Int] = Vector.empty
+
+  def slot(id: Int): Int = slots.lift(id).getOrElse(id)
+
+  /** Players, by the game's number, whom the mission wants destroyed though the game calls them neutral. */
+  var foes: Set[Int] = Set.empty
+
+  def readPlayers(): scala.Unit = {
+    val json = With.bwapiData.readFromARWToString("campaign.json").map(Json.read)
+
+    def ints(key: String): Vector[Int] = json
+      .flatMap(j => Option(j.at(key)))
+      .map(_.asJsonList.asScala.map(_.asInteger.intValue).toVector)
+      .getOrElse(Vector.empty)
+
+    slots = ints("slots")
+    foes = ints("foes").map(slot => slots.indexOf(slot)).filter(_ >= 0).toSet
+  }
+
   def onStart(): scala.Unit = {
     active = false
     plan = None
     careful = None
+    heist = None
+    handover = None
     branch = None
     limits = Limits.free
     keepClear = Vector.empty
@@ -81,9 +133,15 @@ object Campaign {
     })
   }
 
+  /** A tile the plan names under this key. */
+  private def planTile(json: Json, key: String): Option[Mathematics.Points.Tile] = Option(json.at("plan"))
+    .filter(plan => plan.isObject && plan.has(key))
+    .map(plan => Mathematics.Points.Tile(plan.at(key).at(0).asInteger, plan.at(key).at(1).asInteger))
+
   /** Reads campaign.json and starts what it asks for. */
   private def begin(json: Json): scala.Unit = {
     mission = json.at("mission").asString
+    filmed = json.has("film")
     // Without a plan file the bot makes its own (AutoPlan.scala), in this same object, so that branches can change
     // it too
     if (!json.has("plan") || !json.at("plan").isObject) json.set(
@@ -91,6 +149,8 @@ object Campaign {
       AutoCareful.plan(json.at("brief")).getOrElse(Json.`object`("auto", true.asInstanceOf[AnyRef]))
     )
     Economy.reset(json.at("brief"))
+    Jumps.read(json.at("brief"))
+    readSpared(json.at("brief"))
     limits = Option(json.at("limits")).map(Limits.parse).getOrElse(Limits.free)
     plan = Some(new MissionPlanner(
       json.at("brief"),
@@ -99,12 +159,26 @@ object Campaign {
     careful = Option(json.at("plan"))
       .filter(plan => plan.isObject && plan.has("careful"))
       .map(new Careful(_))
+    heist = Option(json.at("plan"))
+      .filter(plan => plan.isObject && plan.has("heist"))
+      .map(plan => new Heist(plan.at("heist")))
+    handover = Option(json.at("plan"))
+      .filter(plan => plan.isObject && plan.has("handover"))
+      .map(_.at("handover"))
     Option(json.at("plan")).filter(_.isObject).foreach(clearWays)
+    Option(json.at("plan")).filter(_.isObject).foreach(plan => {
+      Flight.read(plan)
+      Bombard.read(plan)
+      Creep.read(plan)
+    })
+    Economy.seize = planTile(json, "seize")
+    Economy.first = planTile(json, "first")
     branch = Option(json.at("branches"))
       .map(new Branch(_, json.at("plan"), () => plan.foreach(_.planChanged())))
     CommandGate.rule = new CommandGate.Rule {
       override def allows(unit: Unit, command: UnitCommand): Boolean =
-        careful.forall(_.speaking) && judge(unit, command, count = !Tape.playing)
+        careful.forall(_.speaking) && heist.forall(_.speaking) &&
+          judge(unit, command, count = !Tape.playing)
     }
     With.configuration.camera = true
     // Drawing every frame costs as much time as the bot does
@@ -114,8 +188,37 @@ object Campaign {
     })
     Tape.onStart(Option(json.at("tapeUntil")).map(_.asInteger.intValue).getOrElse(0))
     With.logger.debug(f"CAMPAIGN $mission limits: ${Option(json.at("limits"))}")
-    val makeable = UnitClasses.all.filter(unit => unit.isProtoss && !unit.isHero && canMake(unit))
+    val makeable = UnitClasses.all.filter(unit =>
+      unit.bwapiType.getRace == With.game.self.getRace && !unit.isHero && canMake(unit)
+    )
     With.logger.debug("CAMPAIGN can make: " + makeable.mkString(", "))
+    showPlayers()
+  }
+
+  private var playersShown = ""
+
+  /** Who is an enemy to the game, and to the bot. A mission's script may change alliances on the way, so this is
+    * looked at again.
+    */
+  private def showPlayers(): scala.Unit = {
+    def standing(player: Player): String =
+      if (player == With.game.self) "us"
+      else if (player.isNeutral) "neutral"
+      else {
+        val enemy  = player.isEnemy(With.game.self)
+        val agreed = With.enemies.exists(_.bwapiPlayer == player) == enemy
+        (if (enemy) "enemy" else "friend") + (if (agreed) "" else " (the bot thinks otherwise)")
+      }
+
+    val now = With.game.getPlayers.asScala
+      .map(player =>
+        s"${player.getID} ${player.getName} ${player.getRace} ${player.getType} " + standing(player)
+      )
+      .mkString("; ")
+    if (now != playersShown) {
+      playersShown = now
+      With.logger.debug(f"CAMPAIGN players at ${With.frame}: $now")
+    }
   }
 
   ////////////
@@ -151,7 +254,8 @@ object Campaign {
     allowed
   }
 
-  /** Whether the mission and the limits let us make this, including everything it requires, and use it once we have it. */
+  /** Whether the mission and the limits let us make this, including everything it requires, and use it once we have it.
+    */
   def canMake(unit: UnitClass): Boolean =
     !active || limits.usable(unit.bwapiType) && canMake(unit.bwapiType, Set.empty)
 
@@ -159,17 +263,93 @@ object Campaign {
     seen.contains(unit)
       || (With.game.self.isUnitAvailable(unit)
         && limits.build.allows(unit)
+        && (unit.requiredTech == TechType.None
+          || With.game.self.hasResearched(unit.requiredTech)
+          || With.game.self.isResearchAvailable(unit.requiredTech))
         && unit.requiredUnits.keySet.toArray(Array.empty[UnitType]).forall(required =>
           With.units.existsOurs(UnitClasses.get(required)) || canMake(required, seen + unit)
         ))
   )
+
+  /** Whether the mission lets us research this, and to what level. */
+  def canResearch(tech: ProxyBwapi.Techs.Tech): Boolean = (
+    !active
+      || With.game.self.hasResearched(tech.bwapiTech)
+      || With.game.self.isResearchAvailable(tech.bwapiTech)
+  )
+
+  def mostLevels(upgrade: ProxyBwapi.Upgrades.Upgrade): Int =
+    if (active) With.game.self.getMaxUpgradeLevel(upgrade.bwapiType) else Int.MaxValue
+
+  /** Players whose buildings must stand: the mission is lost with the first of them that falls. */
+  private var spared: Set[Int] = Set.empty
+
+  /** A sieged Tank shoots at whatever comes, and what lands beside it may be a building that must stand. */
+  def besideSpared(at: Mathematics.Points.Pixel, pixels: Double): Boolean =
+    sparedAt.exists(_.pixelDistance(at) < pixels)
+
+  private var sparedAt: Vector[Mathematics.Points.Pixel] = Vector.empty
+
+  /** What nobody may finish yet, with less health than this: the Overmind comes back to life without a Dark Templar
+    * beside it.
+    */
+  var unfinished: Option[(ProxyBwapi.UnitInfo.UnitInfo, Int)] = None
+  def spares(target: ProxyBwapi.UnitInfo.UnitInfo): Boolean   =
+    unfinished.exists(u => u._1 == target && target.hitPoints < u._2) || fated(target)
+
+  private def fated(target: ProxyBwapi.UnitInfo.UnitInfo): Boolean = spared.nonEmpty &&
+    target.unitClass.isBuilding && !target.isOurs && spared.contains(slot(target.player.id))
+
+  /** Which of them fell, and who of ours stood near: without this a lost mission does not tell why. */
+  def onDestroy(unit: Unit): scala.Unit = if (spared.nonEmpty) With.units.get(unit).filter(fated).foreach(u =>
+    With.logger.debug(
+      f"CAMPAIGN a building that must stand fell at ${With.frame}: ${u.unitClass} ${u.tile}, near it: ${With.units.playerOwned.filter(
+          n => n != u && n.pixelDistanceEdge(u) < 32 * 13 && n.canAttack
+        ).map(n => f"${if (n.isOurs) "our" else "their"} ${n.unitClass} ${n.tile}").mkString(", ")}"
+    )
+  )
+
+  private def readSpared(brief: Json): scala.Unit = {
+    spared = sparedIn(brief)
+    sparedAt = Option(brief.at("enemyBuildings")).filter(_ => spared.nonEmpty).map(
+      _.asJsonList.asScala.filter(b => spared.contains(b.at("player").asInteger)).map(b =>
+        Tile(b.at("tile").at(0).asInteger, b.at("tile").at(1).asInteger).center
+      ).toVector
+    ).getOrElse(Vector.empty)
+  }
+
+  private def sparedIn(brief: Json): Set[Int] = Option(
+    brief.at("lose")
+  ).filter(_.isArray).map(_.asJsonList.asScala.filter(_.asJsonList.size == 1).map(_.at(0))
+    .filter(c =>
+      c.at("is").isString && c.at("is").asString == "deaths" && c.at("unit").isString &&
+        c.at("unit").asString == "buildings"
+    ).flatMap(_.at("players").asJsonList.asScala.map(_.asInteger.intValue)).toSet).getOrElse(Set.empty)
+
+  /** What carries people over water: a Dropship for Terran, else a Shuttle. */
+  def transport: ProxyBwapi.UnitClasses.UnitClass = if (With.self.isTerran) ProxyBwapi.Races.Terran.Dropship
+  else if (With.self.isZerg) ProxyBwapi.Races.Zerg.Overlord else ProxyBwapi.Races.Protoss.Shuttle
+
+  /** Whether this one flies people about. Of the Overlords only so many as a drop asks for, the same ones until they
+    * die: the others watch and hide as ever.
+    */
+  def carries(u: FriendlyUnitInfo): Boolean = transport(u) && (!With.self.isZerg || carriers.contains(u))
+  private var carriers                      = Set.empty[FriendlyUnitInfo]
+  def enlist(count: Int, near: Mathematics.Points.Pixel): scala.Unit = if (With.self.isZerg) {
+    carriers = carriers.filter(_.alive)
+    if (With.self.getUpgradeLevel(ProxyBwapi.Races.Zerg.OverlordDrops) > 0 && carriers.size < count)
+      carriers ++= With.units.ours.filter(u =>
+        transport(u) && u.complete && !carriers.contains(u)
+      ).toVector.sortBy(_.pixelDistanceCenter(near)).take(count - carriers.size)
+  }
 
   /** Whether squads may use this unit. Units under a limit, or kept home by the mission, are left out of planning. */
   def mayRecruit(unit: FriendlyUnitInfo): Boolean = !active || {
     limits.usable(unit.bwapiUnit.getType) && !plan.exists(_.keepOut(unit))
   }
 
-  /** To the bot, one of ours that may not attack is unarmed: it counts for nothing in a battle and keeps away from it. */
+  /** To the bot, one of ours that may not attack is unarmed: it counts for nothing in a battle and keeps away from it.
+    */
   def mayAttack(unit: UnitInfo): Boolean =
     !limits.attack.limited || !unit.isOurs || limits.attack.allows(unit.unitClass.bwapiType)
 
@@ -186,7 +366,11 @@ object Campaign {
     frameBegan = System.currentTimeMillis
     if (watchdog.isEmpty) watchdog = Some(watch(Thread.currentThread))
     branch.foreach(_.onFrame())
+    takeOver()
     careful.foreach(_.onFrame())
+    heist.foreach(_.onFrame())
+    Climax.onFrame()
+    Watch.start()
     if (With.frame                  % 240 == 0) progress()
     if (Repeatable.on && With.frame % 24 == 0) {
       val screen = With.game.getScreenPosition
@@ -230,8 +414,8 @@ object Campaign {
     f"${units.size}%d units $hash%08x"
   }
 
-  /** Enough to rebuild this moment as a map of its own (tools/maps/fixture.py): what we have, and what is no longer where the
-    * map put it.
+  /** Enough to rebuild this moment as a map of its own (tools/maps/fixture.py): what we have, and what is no longer
+    * where the map put it.
     */
   private def snapshot(): scala.Unit = {
     // Kind, place, and health, shields and energy in percent. Health is never 0
@@ -250,13 +434,15 @@ object Campaign {
       .filter(tech =>
         tech != TechType.None
           && tech != TechType.Unknown
-          && tech.getRace == Race.Protoss
+          && tech.getRace == With.game.self.getRace
           && !tech.whatResearches.equals(UnitType.None)
           && With.game.self.hasResearched(tech)
       )
       .map(_.id)
     val upgrades = UpgradeType.values
-      .filter(upgrade => upgrade.getRace == Race.Protoss && With.game.self.getUpgradeLevel(upgrade) > 0)
+      .filter(upgrade =>
+        upgrade.getRace == With.game.self.getRace && With.game.self.getUpgradeLevel(upgrade) > 0
+      )
       .map(upgrade => s"[${upgrade.id},${With.game.self.getUpgradeLevel(upgrade)}]")
     With.logger.debug(
       "SNAPSHOT " +
@@ -297,11 +483,72 @@ object Campaign {
 
   private var lastMs = System.currentTimeMillis
 
+  /** Whether the game itself joins these two places on foot. Our own ground distances leak over cliffs here and there,
+    * and give a way between islands, as in Zerg mission 6. Not for Protoss, whose plans are made for play without this
+    * check.
+    */
+  def sameGround(a: Tile, b: Tile): Boolean = With.self.isProtoss || {
+    def region(t: Tile) = Option(With.game.getRegionAt(t.center.x, t.center.y)).filter(_.isAccessible)
+    (for (x <- region(a); y <- region(b)) yield x.getRegionGroupID == y.getRegionGroupID).getOrElse(true)
+  }
+
+  /** No fighters for gas while something the mission needs, such as Ventral Sacs, is waiting for it: their eggs would
+    * take it all.
+    */
+  var savingGas: Boolean = false
+
+  /** The town has flown to another base (TacticRelocate). */
+  var moved: Boolean = false
+
+  /** The mission handed the town over in the air, and it has not landed yet: no other town hall is begun meanwhile
+    * (TacticRelocate).
+    */
+  var townAloft: Boolean = false
+
+  /** Dropships still bring our people to where the town has landed: no drop takes them away. */
+  var ferrying: Boolean = false
+
+  /** The enemy's town hall that stands where our town is to land: the army destroys it first. */
+  var landingBlocked: Option[Mathematics.Points.Pixel] = None
+
+  /** Where the new town will stand, while its Command Center still flies. */
+  var movingTo: Option[Mathematics.Points.Pixel] = None
+
+  /** Frames between two runs of the mission's planning. */
+  private var longestGap, recentGap, plannedAt = 0
+  def planned(): scala.Unit                    = {
+    val gap = if (plannedAt == 0) 0 else With.framesSince(plannedAt)
+    longestGap = Math.max(longestGap, gap)
+    recentGap = Math.max(recentGap, gap)
+    plannedAt = With.frame
+    think()
+  }
+
+  /** The game waits for the bot, so the bot may take its time. With a fixed 20 ms a frame the units of a large army get
+    * their orders too seldom to fight. So the more frames pass before everybody has had his turn, the more time each
+    * frame gets.
+    */
+  private def turn: Int = {
+    val c = With.agents.cycleLengths
+    if (c.isEmpty) 0 else c.sum / c.size
+  }
+
+  private var slowest             = 0
+  private def think(): scala.Unit = {
+    slowest = Math.max(slowest, turn)
+    if (Campaign.active) {
+      val ms = Mathematics.Maff.clamp(20 * turn / 6, 20, 70)
+      With.configuration.frameTargetMs = ms
+      With.configuration.frameLimitMs = ms + 15
+    }
+  }
+
   /** Time the bot has spent on its own work since the last report, against the game's. */
   var workedNanos: Long = 0
 
   /** Every ten seconds of game time: how things stand. The tools read these lines. */
   private def progress(): scala.Unit = {
+    showPlayers()
     val now     = System.currentTimeMillis
     val elapsed = Math.max(1, now - lastMs)
     val ours    = With.units.ours
@@ -323,6 +570,10 @@ object Campaign {
         f"goal ${With.blackboard.attackDestination().map(_.tile)} $pressing | " +
         With.blackboard.lastStatus.mkString(" ")
     )
+    val men = With.units.ours.filter(u => u.complete && Utilities.UnitFilters.IsWarrior(u)).toVector
+    With.logger.debug("CAMPAIGN men: " + men.indices.by(Math.max(1, (men.size + 2) / 3)).map(men(_)).map(u =>
+      f"${u.unitClass} ${u.tile} ${u.order} for ${u.squad} by ${With.recruiter.audit.find(_._2.exists(_ == u)).map(_._1)}, ${u.agent.lastAction}, may ${mayRecruit(u)}"
+    ).mkString("; "))
     val heroes = With.units.ours
       .filter(_.unitClass.isHero)
       .map(unit => f"${unit.unitClass} ${unit.tile} ${unit.hitPoints}+${unit.shieldPoints}")
@@ -332,6 +583,11 @@ object Campaign {
     With.logger.debug(
       f"CAMPAIGN strength ours ${strength(With.units.ours)}%.1f theirs ${strength(visibleEnemies)}%.1f"
     )
+    With.logger.debug(
+      f"CAMPAIGN pace: ${With.performance.framesOver35} of ${With.frame} frames over 35 ms; longest gap between two plans $longestGap frames, in the last ten seconds $recentGap; everybody has his turn in $slowest frames, with ${With.configuration.frameTargetMs} ms a frame"
+    )
+    recentGap = 0
+    slowest = 0
     if (With.frame % 1200 == 0) {
       val next   = With.macroSim.queue.take(6).map { case (request, frames) => request + " in " + frames }
       val cannot = With.macroSim.denied.take(6).map { case (request, why) => request + " " + why }
@@ -339,6 +595,8 @@ object Campaign {
         "CAMPAIGN next: " + next.mkString(", ") + " | cannot yet: " + cannot.mkString(", ")
       )
     }
+    val busy = Watch.told()
+    if (240000 / Math.max(1, now - lastMs) < 20) With.logger.debug("CAMPAIGN busy with: " + busy)
     lastMs = now
     workedNanos = 0
   }
@@ -346,7 +604,7 @@ object Campaign {
   /** What is left of an army after each fight: a new Zealot is 2, a new Dragoon 4, and half as much with half its
     * health.
     */
-  private def strength(units: Iterable[UnitInfo]): Double =
+  def strength(units: Iterable[UnitInfo]): Double =
     units
       .filter(unit => !unit.unitClass.isBuilding && !unit.unitClass.isWorker)
       .map(unit => {
@@ -417,9 +675,9 @@ object Campaign {
         val foe    = if (kind.isWorker || !(aiming || restful.contains(order))) None else foeNear(ours)
         val away   = foe.flatMap(enemy => {
           val around = (0 until 16).map(i => ours.pixel.radiateRadians(i * Math.PI / 8, 32 * 5))
-          Maff.maxBy(around.filter(pixel => pixel.tile.valid && pixel.tile.walkable))(
-            _.pixelDistance(enemy.pixel)
-          )
+          Maff.maxBy(around.filter(pixel =>
+            pixel.tile.valid && pixel.tile.walkable
+          ))(_.pixelDistance(enemy.pixel))
         })
         away
           .orElse(if (aiming) Some(With.geography.home.center) else None)

@@ -89,6 +89,7 @@ object Commander {
 
   def attack(unit: FriendlyUnitInfo): Unit = unit.agent.toAttack.foreach(attack(unit, _))
   private def attack(unit: FriendlyUnitInfo, target: UnitInfo): Unit = {
+    if (Campaign.Campaign.spares(target)) return
     unit.agent.toAttack = Some(target)
     lazy val attackFrom = unit.agent.perch.pixel.filter(acceptableAttackFrom(unit, target, _)).getOrElse(unit.agent.choosePerch()())
 
@@ -292,7 +293,8 @@ object Commander {
       unit.order == Orders.AttackUnit && Option(unit.bwapiUnit.getLastCommand).exists(command =>
         command.getType == bwapi.UnitCommandType.Attack_Move && ! command.isQueued && new Pixel(command.getTargetPosition).pixelDistance(to) < 128))
     if ( ! alreadyAttackMovingThere || unit.seeminglyStuck) {
-      unit.bwapiUnit.attack(to.bwapi)
+      // On an attack-move a unit shoots at buildings too, and some must stand
+      if (Campaign.Campaign.besideSpared(unit.pixel, 32 * 14)) unit.bwapiUnit.move(to.bwapi) else unit.bwapiUnit.attack(to.bwapi)
     }
     sleepAttack(unit)
   }

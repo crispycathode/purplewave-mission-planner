@@ -12,6 +12,7 @@ object UpdateBase {
   def apply(base: Base): Unit = {
     base.units            = base.zone.units.filter(u => u.base.contains(base) && u.likelyStillThere).toVector
     base.townHall         = Maff.minBy(base.units.view.filter(u => u.unitClass.isTownHall && ! u.flying && u.tileTopLeft.tileDistanceFast(base.townHallTile) < 12))(_.tileTopLeft.tileDistanceManhattan(base.townHallTile))
+    if (base.strayGas.nonEmpty) base.units ++= With.units.all.filter(u => (u.unitClass.isGas || u.unitClass.isMinerals) && base.strayGas.contains(u.tileTopLeft) && u.zone != base.zone && u.likelyStillThere)
     base.minerals         = base.units.filter(u => u.mineralsLeft > 0 && ! u.isBlocker)
     base.gas              = base.units.filter(_.unitClass.isGas).sortBy(_.pixelDistanceEdge(base.townHallTile.center))
     base.workerCount      = base.units.count(u => u.player == base.owner && u.is(IsWorker))

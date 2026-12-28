@@ -2,12 +2,13 @@ package Campaign
 
 import Information.Geography.Types.Base
 import Lifecycle.With
+import Mathematics.Maff
 import Mathematics.Points.{Pixel, Tile, TileRectangle}
 import Mathematics.Shapes.Pylons
 import Placement.Architecture.ArchitecturalAssessment
-import ProxyBwapi.Races.{Protoss, Terran}
+import ProxyBwapi.Races.{Protoss, Terran, Zerg}
 import ProxyBwapi.UnitClasses.UnitClass
-import ProxyBwapi.UnitInfo.FriendlyUnitInfo
+import ProxyBwapi.UnitInfo.{FriendlyUnitInfo, UnitInfo}
 import Utilities.UnitFilters.{IsBuilding, IsWarrior}
 import mjson.Json
 
@@ -23,6 +24,9 @@ object Economy {
   /** Where the map put enemy buildings, without those that we have seen gone. */
   private var enemyPlaces = Vector.empty[Tile]
 
+  /** Of those, Missile Turrets: they do nothing to a Drone on foot, so they do not close a site. */
+  private var turrets, bunkers = Set.empty[Tile]
+
   /** When a worker last died on the way to a base. */
   private val lost = new mutable.HashMap[Base, Int]
 
@@ -34,17 +38,44 @@ object Economy {
     */
   val improvised = new mutable.HashSet[Tile]
 
+  /** Where the first base goes, whoever stands about there: "first" in the plan, a tile. For missions that begin
+    * without a base.
+    */
+  var first: Option[Tile] = None
+
+  /** "seize" in the plan, a tile: the army clears this place for the first base, and no worker leaves for any other or
+    * joins the fight.
+    */
+  var seize: Option[Tile]                 = None
+  private def seized(base: Base): Boolean =
+    seize.exists(tile => base.townHallTile.pixelDistance(tile) < 32 * 8)
+
+  def holdWorkers: Boolean = seize.isDefined && !With.units.ours.exists(_.unitClass.isTownHall) &&
+    !With.geography.bases.exists(base => seized(base) && open(base))
+
   /** Before each game.
     *
     * @param brief what the map tells (tools/maps/brief.py), or null if this game is no mission
     */
   def reset(brief: Json): Unit = {
+    first = None
+    seize = None
     enemyPlaces = Option(brief)
       .flatMap(json => Option(json.at("enemyBuildings")))
       .map(_.asJsonList.asScala
         .map(building => Tile(building.at("tile").at(0).asInteger, building.at("tile").at(1).asInteger))
         .toVector)
       .getOrElse(Vector.empty)
+
+    def kind(unit: bwapi.UnitType): Set[Tile] = Option(brief)
+      .flatMap(json => Option(json.at("enemyBuildings")))
+      .map(_.asJsonList.asScala
+        .filter(building => building.at("unit").isNumber && building.at("unit").asInteger.intValue == unit.id)
+        .map(building => Tile(building.at("tile").at(0).asInteger, building.at("tile").at(1).asInteger))
+        .toSet)
+      .getOrElse(Set.empty)
+    turrets = kind(bwapi.UnitType.Terran_Missile_Turret)
+    bunkers = kind(bwapi.UnitType.Terran_Bunker)
     Seq(lost, opened).foreach(_.clear())
     improvised.clear()
     templar.clear()
@@ -67,6 +98,24 @@ object Economy {
       )
     }
 
+  /** The mission put enemy buildings there and we have not seen them gone. */
+  def held(base: Base): Boolean =
+    enemyPlaces.exists(_.center.pixelDistance(base.townHallArea.center) < 32 * 8)
+
+  /** Where one stands to build its town hall. Its heart can lie in a pocket behind the minerals, with no way in or out,
+    * and then a rich site next to our base would count as an island.
+    */
+  def foot(base: Base): Tile = base.townHallArea.center.tile.walkableTile
+
+  /** The site our army has cleared and stands at: the builder goes there and nowhere else. */
+  var guarded: Option[Base] = None
+
+  /** No Bunker of the enemy beside it: such a site is never open, whoever stands there. */
+  def settleable(base: Base): Boolean =
+    !enemyPlaces.exists(tile =>
+      bunkers(tile) && tile.center.pixelDistance(base.townHallArea.center) < 32 * 12
+    )
+
   /** Whether a lone worker may go there: a way on foot, no enemy known to be there, and none that the mission put
     * there and we have not seen gone.
     */
@@ -79,22 +128,53 @@ object Economy {
           IsBuilding(unit) && unit.likelyStillThere && unit.pixelDistanceCenter(place.center) < 32 * 4
         )
       )
-      val now = (
-        !lost.get(base).exists(With.framesSince(_) < 24 * 300)
-          && base.heart.walkableTile.groundPixels(With.geography.home.walkableTile) < 32 * 1000
-          && !base.townHallArea.tiles.exists(_.creep) // It stays a while after its Hatchery
-          && !enemyPlaces.exists(_.center.pixelDistance(hall) < 32 * 8)
-          // A Sunken Colony reaches seven tiles
-          && !With.units.enemy.exists(unit =>
-            !unit.flying && unit.likelyStillThere && (
-              if (IsBuilding(unit)) unit.pixelDistanceCenter(hall) < 32 * 8
-              else unit.canAttackGround && unit.pixelDistanceCenter(hall) < 32 * 11
-            )
+      // A Sunken Colony reaches seven tiles. One man seen there a while ago must not keep a conquered base from being
+      // settled
+      val now = if (first.isDefined && With.geography.ourBases.isEmpty)
+        base.townHallTile.pixelDistance(first.get) < 32 * 8
+      else (
+        (seize.isEmpty || With.geography.ourBases.nonEmpty || seized(base))
+        && !(lost.get(base).exists(With.framesSince(_) < 24 * 300) &&
+          (With.self.isProtoss || With.units.ours.count(unit =>
+            unit.canAttack && !unit.unitClass.isWorker && !unit.unitClass.isBuilding &&
+              unit.pixelDistanceCenter(hall) < 32 * 12
+          ) < 8 /* our army stands there now */ ))
+        && foot(base).groundPixels(With.geography.home.walkableTile) < 32 * 1000
+        && Campaign.sameGround(foot(base), With.geography.home.walkableTile)
+        && (With.self.isZerg ||
+          !base.townHallArea.tiles.exists(_.creep)) // It stays a while after its Hatchery
+        && !enemyPlaces.exists(tile =>
+          tile.center.pixelDistance(hall) <
+            32 *
+            (if (With.self.isZerg && turrets(tile)) 4 else if (With.self.isZerg && bunkers(tile)) 12 else 8)
+        ) // A Hatchery beside two Bunkers costs far more than the base is worth
+        && !With.units.enemy.exists(unit =>
+          !unit.flying && unit.likelyStillThere && (
+            if (IsBuilding(unit)) unit.pixelDistanceCenter(hall) <
+              32 * (if (With.self.isZerg && Terran.MissileTurret(unit)) 4 else 8)
+            else unit.canAttackGround && unit.pixelDistanceCenter(hall) < 32 * 11 &&
+            (With.self.isProtoss || With.framesSince(unit.lastSeen) < 24 * 40)
           )
+        )
       )
       opened(base) = (With.frame, now)
       now
     })
+  }
+
+  /** A mark on the ground counts as a building of whoever owns it, and nobody can destroy it: an army must not wait for
+    * that.
+    */
+  def beacon(u: UnitInfo): Boolean = u.unitClass.toString.contains("Beacon")
+
+  /** Whether the enemy's building that the mission put on this tile has not been seen gone. */
+  def stands(t: Tile): Boolean = {
+    if (
+      t.visible && !With.units.enemy.exists(u =>
+        IsBuilding(u) && !beacon(u) && u.likelyStillThere && u.pixelDistanceCenter(t.center) < 32 * 4
+      )
+    ) enemyPlaces = enemyPlaces.filterNot(_ == t)
+    enemyPlaces.contains(t)
   }
 
   private var toldSites = -10000
@@ -102,10 +182,10 @@ object Economy {
   /** Once a minute while we want a base and there is no site: what is in the way of the nearest ones. */
   def explainSites(): Unit = if (With.framesSince(toldSites) > 24 * 60) {
     toldSites = With.frame
-    val ours = With.geography.ourBases.map(_.heart.walkableTile)
+    val ours = With.geography.ourBases.map(foot)
 
     def distance(base: Base): Double =
-      if (ours.isEmpty) 0 else ours.map(base.heart.walkableTile.groundPixels(_)).min
+      if (ours.isEmpty) 0 else ours.map(foot(base).groundPixels(_)).min
 
     def enemiesNear(hall: Pixel): String =
       With.units.enemy
@@ -135,12 +215,52 @@ object Economy {
     With.logger.debug("CAMPAIGN wants a base and has no site: " + reasons.mkString("; "))
   }
 
+  /** Zerg layouts put buildings between the town hall and its minerals, where our own Drones keep the place taken;
+    * and a base with nothing to mine has no Drones, so that one has to walk there. Neither is a place to build,
+    * unless it was asked for.
+    */
+  def outOfTheWay(tile: Tile, building: UnitClass, asked: Seq[Base]): Boolean =
+    !Campaign.active || !With.self.isZerg || {
+      val base      = tile.base.orElse(Maff.minBy(With.geography.ourBases)(_.heart.tileDistanceFast(tile)))
+      lazy val area = new TileRectangle(tile, building.tileWidth, building.tileHeight)
+      (asked.nonEmpty || !base.exists(barren.contains)) &&
+      (building == Zerg.CreepColony || !base.exists(_.harvestingArea.intersects(area)))
+    }
+
+  /** Where on a route most of them are: they may join it half way. */
+  def nearestOn(route: Vector[Tile], who: Seq[FriendlyUnitInfo]): Int = {
+    val at = who.sortBy(_.id).apply(who.size / 2).pixel
+    route.indices.minBy(i => at.pixelDistance(route(i).center))
+  }
+
+  /** Our bases with nothing to mine, as missions give us for outposts. None if there are no others, and never for
+    * Protoss, whose plans are made for play without this.
+    */
+  def barren: Vector[Base] = if (With.self.isProtoss) Vector.empty
+  else {
+    val (rich, bare) = With.geography.ourBases.filter(_.townHall.isDefined).partition(_.mineralsLeft > 0)
+    if (rich.isEmpty) Vector.empty else bare
+  }
+
+  /** Whether the town hall nearest to this larva has minerals to mine. */
+  def atMine(larva: UnitInfo): Boolean = {
+    val bare = barren
+    bare.isEmpty ||
+    !Maff
+      .minBy(With.geography.ourBases.filter(_.townHall.isDefined))(_.townHall.get.pixelDistanceCenter(larva))
+      .exists(bare.contains)
+  }
+
   /** The nearest to a base of ours first. A walk across the whole map is for when a big army has made it safe. */
   def nearestFirst(sites: Vector[Base]): Vector[Base] = {
-    val ours = With.geography.ourBases.map(_.heart.walkableTile)
+    // The first base of another race goes where the workers are
+    val ours =
+      if (With.self.isProtoss || With.geography.ourBases.nonEmpty)
+        With.geography.ourBases.map(foot)
+      else With.units.ours.filter(_.unitClass.isWorker).map(_.pixel.walkableTile).toVector
 
     def distance(base: Base): Double =
-      if (ours.isEmpty) 0 else ours.map(base.heart.walkableTile.groundPixels(_)).min
+      if (ours.isEmpty) 0 else ours.map(foot(base).groundPixels(_)).min
 
     // Nor is there a choice when all we have is running dry: without minerals the army never grows big
     val anyDistance = (

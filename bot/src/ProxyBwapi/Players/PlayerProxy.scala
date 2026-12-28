@@ -25,8 +25,8 @@ abstract class PlayerProxy(bwapiPlayer: bwapi.Player) {
   lazy val workerClass    : UnitClass   = UnitClasses.get(raceInitial.getWorker)
 
   lazy val isNeutral : Boolean = bwapiPlayer.isNeutral
-  lazy val isAlly    : Boolean = bwapiPlayer.isAlly(With.game.self) && ! isUs
-  lazy val isEnemy   : Boolean = bwapiPlayer.isEnemy(With.game.self)
+  lazy val isAlly    : Boolean = bwapiPlayer.isAlly(With.game.self) && ! isUs && ! Campaign.Campaign.foes(id)
+  lazy val isEnemy   : Boolean = bwapiPlayer.isEnemy(With.game.self) || Campaign.Campaign.foes(id)
   def isDefeated  : Boolean   = bwapiPlayer.isDefeated || bwapiPlayer.leftGame
 
   def gas               : Int = bwapiPlayer.gas

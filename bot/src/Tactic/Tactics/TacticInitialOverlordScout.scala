@@ -46,7 +46,7 @@ class TacticInitialOverlordScout extends Tactic {
     })
 
   def launch(): Unit = {
-    if ( ! With.self.isZerg) return
+    if ( ! With.self.isZerg || Campaign.Campaign.active) return
 
     endScouting ||= With.units.existsEnemy(Terran.Marine, Terran.Goliath, Terran.Wraith)
     endScouting ||= With.units.existsEnemy(IsAll(IsComplete, Terran.Barracks))

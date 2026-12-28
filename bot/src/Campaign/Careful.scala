@@ -13,6 +13,10 @@ import scala.collection.mutable
   * walks there. A mark with health 0 lies off the way and is left alone. Hallucinated runners go ahead to set off
   * Infested Terrans, the runners strike only what comes close, and with nobody near all rest until shields and energy
   * are full. Distances are in pixels, times in frames.
+  *
+  * With "templar" the caster is a High Templar, whichever has the energy; another follows as his "reserve", and so do
+  * the heroes. Then buildings that shoot, see the hidden or let more of them in are struck too, and whoever only flies
+  * is ignored.
   */
 class Careful(plan: Json) {
   private type Point = (Int, Int)
@@ -21,6 +25,7 @@ class Careful(plan: Json) {
   private val options                                       = plan.at("careful")
   private def option(name: String, default: Double): Double =
     Option(options.at(name)).map(_.asDouble).getOrElse(default)
+
   private def pair(json: Json): Point = (json.at(0).asInteger.intValue, json.at(1).asInteger.intValue)
 
   /** The middle of a tile, in pixels. */
@@ -39,6 +44,7 @@ class Careful(plan: Json) {
       Mark((mark.at(0).asInteger, mark.at(1).asInteger), mark.at(2).asInteger, mark.at(3).asDouble)
     )
     .toVector
+
   private val Bomb = UnitType.Zerg_Infested_Terran
   private val end  = way.size - 1
 
@@ -47,13 +53,14 @@ class Careful(plan: Json) {
   private val bait = Option(options.at("bait")).map(tile => way.lastIndexOf(middle(pair(tile)))).getOrElse(-1)
 
   /** The map's sleepers, once awake, all go for one of the places where we have armed men, picked by chance. With
-    * "spread", the rescued friends stand far away in these places, and a Marine wakes the enemy. Once the enemy has gone
-    * by ("gap" frames), the caster, the runners and the last Marines run for the end. Somebody else presses the last
-    * console if he can.
+    * "spread", the rescued friends stand far away in these places, and a Marine wakes the enemy. Once the enemy has
+    * gone by ("gap" frames), the caster, the runners and the last Marines run for the end. Somebody else presses the
+    * last console if he can.
     */
   private val spread = Option(options.at("spread"))
     .map(_.asJsonList.asScala.map(pair).map(middle).toVector)
     .getOrElse(Vector.empty)
+
   private val lastConsole = way.lastIndexWhere(touch.contains)
 
   /** Which place of "spread" each friend has, by unit. */
@@ -64,6 +71,13 @@ class Careful(plan: Json) {
   private var spreadAt = -1
   private var pressed  = false
   private var tapAt    = 0
+
+  private val templar = options.has("templar")
+  private val Forts = Set(UnitType.Zerg_Sunken_Colony, UnitType.Zerg_Spore_Colony, UnitType.Zerg_Nydus_Canal)
+  private var casterId = -1
+
+  /** At the end of the way, or with nobody left to go along it: the rest of the bot takes over again. */
+  var over = false
 
   /** True while our own orders are being given: the rest of the bot may command nothing. */
   var speaking = false
@@ -81,18 +95,21 @@ class Careful(plan: Json) {
   private val given = new mutable.HashMap[Int, (Int, Int, Int, Char)]
 
   /** Marks that are dead or turned out to be empty. */
-  private val gone     = new mutable.HashSet[Int]
-  private val tries    = new mutable.HashMap[Int, Int]
-  private var resting  = false
-  private var since    = 0
-  private var said     = ""
-  private var stood    = 0
-  private var engaged  = 0
-  private var phase    = 0
-  private var phaseAt  = 0
-  private var lure     = -1
-  private var duds     = Vector.empty[Point]
-  private var dudsLeg  = 0
+  private val gone    = new mutable.HashSet[Int]
+  private val tries   = new mutable.HashMap[Int, Int]
+  private var resting = false
+  private var since   = 0
+  private var said    = ""
+  private var stood   = 0
+  private var engaged = 0
+  private var phase   = 0
+  private var phaseAt = 0
+  private var lure    = -1
+  private var duds    = Vector.empty[Point]
+  private var dudsLeg = 0
+
+  /** When each enemy building that shoots was first struck. */
+  private val fortAt   = new mutable.HashMap[Int, Int]
   private val previous = new mutable.HashMap[Int, Point]
 
   // The phases of waking the enemy from the hold
@@ -113,6 +130,7 @@ class Careful(plan: Json) {
       else Math.max(0.0, Math.min(1.0, ((point._1 - from._1) * dx + (point._2 - from._2) * dy) / square))
     dist(point, (from._1 + (dx * along).toInt, from._2 + (dy * along).toInt))
   }
+
   private def pos(unit: BUnit): Point     = (unit.getX, unit.getY)
   private def hp(unit: BUnit): Double     = unit.getHitPoints + unit.getShields
   private def waypoint(index: Int): Point = way(Math.max(0, Math.min(end, index)))
@@ -160,12 +178,40 @@ class Careful(plan: Json) {
       .filter(u => !u.getType.isBuilding && u.getHitPoints > 0 && u.isCompleted && u.getType.canMove)
       .toVector
       .sortBy(_.getID)
-    val hero = ours.find(u => u.getType.isHero && u.getType.abilities.contains(TechType.Psionic_Storm))
-    if (hero.isEmpty) return
+    val casters = ours.filter(_.getType == UnitType.Protoss_High_Templar)
+    if (templar && !casters.exists(u => u.getID == casterId && (u.getEnergy >= 75 || pending.isDefined)))
+      casters.sortBy(-_.getEnergy).headOption.foreach(u =>
+        if (u.getID != casterId) {
+          casterId = u.getID
+          pending = None
+        }
+      )
+    val hero = if (templar) casters.find(_.getID == casterId)
+    else ours.find(u => u.getType.isHero && u.getType.abilities.contains(TechType.Psionic_Storm))
+    if (hero.isEmpty) {
+      if (templar) {
+        over = true
+        say(ours, "no caster is left")
+      }
+      return
+    }
     val caster  = hero.get
+    val full    = option("hero", 280)
     val runners = ours.filter(u => u != caster && kinds.contains(u.getType.toString))
     val real    = runners.filterNot(_.isHallucination)
     val fakes   = runners.filter(_.isHallucination)
+    val others  = if (templar) casters.filter(_ != caster) else Vector.empty
+    if (templar) {
+      if (real.isEmpty) {
+        over = true
+        say(ours, "nobody is left to go ahead")
+        return
+      }
+      (others.map((_, 1)) ++ ours.filter(_.getType.isHero).map((_, 2))).foreach { case (u, back) =>
+        val q = waypoint(leg - back)
+        if (dist(pos(u), q) > 48) go(u, 'm', q) else go(u, 'p', pos(u))
+      }
+    }
 
     // Those who run for the end go on whatever happens
     if (dash.nonEmpty) {
@@ -231,7 +277,10 @@ class Careful(plan: Json) {
       .filter(e =>
         e.isVisible && !e.isBurrowed && e.getHitPoints > 0 && !e.isInvincible && e.getType.canMove
           && !e.getType.isBuilding && !marks.exists(m => m.health == 0 && dist(pos(e), m.at) < 80)
-          && ours.exists(u => dist(pos(u), pos(e)) < (if (u == caster) 320 else 224))
+          && (if (templar) caster +: real else ours).exists(u =>
+            dist(pos(u), pos(e)) < (if (u == caster) 320 else 224)
+          )
+          && !(templar && (e.isFlying || e.getType == UnitType.Zerg_Overlord))
       )
       .toVector
     // Who has done nothing for a long time does not know of us: go on as if he were not there
@@ -418,20 +467,42 @@ class Careful(plan: Json) {
           s"energy $energy foes ${foes.size} resting $resting bomb ${bomb.map(marks(_).at)} " +
           s"ahead $ahead pending $pending"
       )
+    def most(u: BUnit): Double = if (templar) u.getType.maxShields else 60
 
     // Nobody is there: rest, wake the enemy from the hold, or go on
     if (foes.isEmpty) {
+      // Nobody rests in reach of a Sunken Colony, and nobody behind it is safe
+      val fort = if (templar && leg > 1) With.game.enemies.asScala
+        .flatMap(_.getUnits.asScala)
+        .filter(e =>
+          e.isVisible && Forts.contains(e.getType) && e.getHitPoints > 0 && !e.isInvincible &&
+            (dist(pos(e), waypoint(leg)) < 330 || real.exists(u => dist(pos(u), pos(e)) < 240))
+        )
+        .toVector
+        .sortBy(e => dist(pos(e), pos(real.head)))
+        .headOption
+      else None
+      if (fort.exists(e => fortAt.getOrElseUpdate(e.getID, now) > now - 1500)) {
+        since = now
+        say(ours, s"strike the ${fort.get.getType} at ${fort.get.getX / 32},${fort.get.getY / 32}")
+        real.foreach(go(_, 'a', casterAt, fort.get))
+        if (!busy) go(caster, 'p', casterAt)
+        return
+      }
+      if (templar && leg == end && real.exists(u => dist(pos(u), waypoint(end)) < 160) && !resting) {
+        over = true
+        say(ours, "the way is clear")
+        return
+      }
       if (
-        real.exists(_.getShields < 60 * option("weary", 0.8)) || energy < option("low", 200) && fakes.isEmpty
+        real.exists(u => u.getShields < most(u) * option("weary", 0.8)) ||
+        energy < option("low", 200) && fakes.isEmpty
       )
         resting = true
-      if (
-        real.forall(_.getShields >= 60 * option("shields", 0.95)) && energy >= option("energy", 245)
-        && caster.getShields >= 280
-      ) resting = false
-      val whole = real.forall(_.getShields >= 60 * option("shields", 0.95)) &&
-        energy >= option("energy", 245) &&
-        caster.getShields >= 280
+      def whole = real.forall(u => u.getShields >= most(u) * option("shields", 0.95)) &&
+        (caster +: others).forall(_.getEnergy >= option("energy", 245)) &&
+        caster.getShields >= full
+      if (whole) resting = false
       if (hold >= 0 && bait >= 0 && leg == hold && phase < Received) {
         since = now
         if (spread.nonEmpty) {
@@ -528,14 +599,17 @@ class Careful(plan: Json) {
       return
     }
 
-    // Somebody is there: the runners first
-    val fight = closing.nonEmpty || total <= few
+    // Somebody is there: the runners first. More of them come out of a Nydus Canal while we rest, so a party that is
+    // stronger goes on fighting when the storms are spent
+    val strong = templar && real.map(hp).sum >= option("strong", 1.5) * total
+    val fight  = closing.nonEmpty || total <= few || strong
     steady.foreach(u => {
       val at   = pos(u)
       val prey = foes.filter(e => {
         val away = dist(pos(e), at)
-        (away < 40 || !stormy(pos(e), 80)) && (away < option("lunge", 128) || total <= few) &&
-        dist(pos(e), casterAt) < option("leash", 320)
+        (away < 40 || !stormy(pos(e), 80)) &&
+        (away < option("lunge", 128) || total <= few || strong) &&
+        (dist(pos(e), casterAt) < option("leash", 320) || strong && dist(pos(e), waypoint(leg)) < 400)
       })
       if (stormy(at, 70)) {
         val storm = (storms.map(_._2) ++ pending.map(_._3)).minBy(dist(_, at))
@@ -569,7 +643,11 @@ class Careful(plan: Json) {
       return
     }
     if (busy) return
-    if (receiving) {
+    if (strong && !foes.exists(e => dist(pos(e), casterAt) < 100)) {
+      if (good.isDefined) go(caster, 'm', good.get._2)
+      else if (dist(casterAt, waypoint(leg - 1)) > 60) go(caster, 'm', waypoint(leg - 1))
+      else go(caster, 'p', casterAt)
+    } else if (receiving) {
       if (dist(casterAt, waypoint(leg)) > 60) go(caster, 'm', waypoint(leg)) else go(caster, 'p', casterAt)
     } else if (good.isDefined) go(caster, 'm', good.get._2)
     else if (foes.exists(e => dist(pos(e), casterAt) < 160) || energy < 75 && total > few) {

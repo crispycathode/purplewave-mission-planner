@@ -41,7 +41,11 @@ class ProduceUnitMorphed(requestArg: RequestBuildable, expectedFramesArg: Int) e
 
     // Shared somewhat with TrainUnit
     if (hasSpent || currencyLock.acquire()) {
-      morpherLock.matcher = if (morpher.isDefined) morpher.contains else classInput
+      // In a mission a Hatchery can stand where there is nothing to mine: its larvae become fighters, not Drones who walk across the map
+      morpherLock.matcher = if (morpher.isDefined) morpher.contains
+        else if (classOutput == Zerg.Drone && Campaign.Campaign.active) u => classInput(u) && Campaign.Production.usable(u) && (Campaign.Economy.atMine(u) || u.friendly.exists(Campaign.TacticCanal.opens))
+        else if (Campaign.Production.early) u => classInput(u) && Campaign.Production.usable(u)
+        else classInput
       morpherLock.acquire()
       morpher = morpherLock.units.headOption
       val shouldHide = Seq(Zerg.Lurker, Zerg.Guardian, Zerg.Devourer).contains(classOutput)

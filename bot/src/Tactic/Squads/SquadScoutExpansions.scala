@@ -44,8 +44,8 @@ class SquadScoutExpansions extends Squad {
     Zerg.Overlord,
     Zerg.Scourge,
     Zerg.Queen)
-  val matchAll    : UnitFilter = IsAny((scoutClasses :+ Is(scoutZergThird && IsWorker(_))): _*)
-  val matchFlying : UnitFilter = IsAny(scoutClasses.filter(_.canFly): _*)
+  val matchAll    : UnitFilter = IsAny((scoutClasses.filterNot(c => c == Zerg.Overlord && Campaign.Campaign.active) :+ Is(scoutZergThird && IsWorker(_))): _*)
+  val matchFlying : UnitFilter = IsAny(scoutClasses.filter(c => c.canFly && ! (c == Zerg.Overlord && Campaign.Campaign.active)): _*)
 
   val scoutableBases = new Cache(() =>
     With.geography.neutralBases
@@ -70,6 +70,7 @@ class SquadScoutExpansions extends Squad {
 
   def launch(): Unit = {
     if ( ! With.blackboard.scoutExpansions()) return
+    if (Campaign.Campaign.active && With.geography.ourBases.isEmpty) return // A band without a base has nobody to spare
     if ( ! scoutZergThird) {
       if (With.frame < frameToScout()) return
       if ( ! With.blackboard.wantToAttack() && ! With.blackboard.wantToHarass()) return

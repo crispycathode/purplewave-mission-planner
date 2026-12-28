@@ -91,7 +91,22 @@ trait GeographyBuilder {
     //
     val baseTilesByZone = baseTiles.groupBy(zoneByValidTile)
     val baseTileSets = baseTilesByZone.flatMap(p => p._2.map(base => (base, p._1.tiles.filter(tile => p._2.filterNot(base==).forall(_.tileDistanceSquared(tile) > base.tileDistanceSquared(tile))))))
-    _bases = baseTileSets.map(p => new Base(baseNames.next(), p._1, p._2)).toVector
+    val apart = Campaign.Campaign.present && With.game.self.getRace != bwapi.Race.Protoss
+    // Nor may workers walk 40 tiles for minerals that lie in the same region as the town hall, but nearer to another
+    def beside(hall: Tile, r: ProxyBwapi.UnitInfo.UnitInfo): Boolean = hall.add(2, 1).tileDistanceFast(r.tile) < 15
+    val far = if (apart) With.units.neutral.filter(m => m.unitClass.isMinerals && ! m.isBlocker && baseTileSets.exists(s => s._2.contains(m.tile) && ! beside(s._1, m))).toVector else Vector.empty
+    val farTiles = far.flatMap(_.tileArea.tiles).toSet
+    // A mission may put a geyser within reach of a town hall but in a region without any base. Nobody would ever take it.
+    val strays = if ( ! apart) Map.empty[Tile, Vector[ProxyBwapi.UnitInfo.UnitInfo]] else With.units.neutral
+      .filter(g => g.unitClass.isGas && ! baseTileSets.exists(_._2.contains(g.tile)) || far.contains(g)).toVector
+      .flatMap(g => Maff.minBy(baseTiles.filter(beside(_, g)))(_.add(2, 1).tileDistanceFast(g.tile)).map((_, g)))
+      .groupBy(_._1).map(p => (p._1, p._2.map(_._2: ProxyBwapi.UnitInfo.UnitInfo)))
+    _bases = baseTileSets.map(p => {
+      val mine = strays.getOrElse(p._1, Vector.empty)
+      val base = new Base(baseNames.next(), p._1, (if (far.isEmpty) p._2 else p._2 -- farTiles) ++ mine.flatMap(_.tileArea.tiles))
+      base.strayGas = mine.map(_.tileTopLeft)
+      base
+    }).toVector
     _baseByTile = allTiles.view.map(t => _bases.find(_.tiles.contains(t))).toArray
 
     // We need zones and bases updated in order to construct metros

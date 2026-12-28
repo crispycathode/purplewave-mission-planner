@@ -143,7 +143,7 @@ object With {
     friendlies        = With.self +: game.allies.asScala.map(Players.get).toVector
     mapFileName       = game.mapFileName
     mapCleanName      = MapIdentifier(mapFileName)
-    mapClock          = MapIdentifier.clock(new Tile(With.game.self.getUnits.asScala.maxBy(_.getHitPoints).getTilePosition).center)
+    mapClock          = MapIdentifier.clock(new Tile(With.game.self.getUnits.asScala.sortBy(- _.getHitPoints).headOption.map(_.getTilePosition).getOrElse(With.game.self.getStartLocation)).center)
     mapTileWidth      = game.mapWidth
     mapTileHeight     = game.mapHeight
     mapTileArea       = mapTileWidth * mapTileHeight
@@ -162,6 +162,11 @@ object With {
     configuration     = new Configuration
     logger            = new Logger
     ConfigurationLoader.load()
+
+    // Campaign: whom the mission wants destroyed is an enemy, even where the game calls him neutral
+    Campaign.Campaign.readPlayers()
+    enemies         ++= proxy.players.filter(p => Campaign.Campaign.foes(p.id) && ! enemies.contains(p))
+    friendlies        = friendlies.filterNot(enemies.contains)
 
     // Live debugging: prepare combat visualizer IO and launch
     try {

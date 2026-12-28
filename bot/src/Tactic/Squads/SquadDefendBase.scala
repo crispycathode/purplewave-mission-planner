@@ -27,6 +27,7 @@ class SquadDefendBase(base: Base) extends Squad {
   override def launch(): Unit = { /* This squad is given its recruits externally */ }
 
   private var lastAction = "Def"
+  private var told = -960
   override def toString: String = f"$lastAction ${base.name.take(5)}"
 
   val workerLock = new LockUnits(this)
@@ -77,10 +78,17 @@ class SquadDefendBase(base: Base) extends Squad {
     base.metro.bases
       .find(_.isMain)
       .filter(unused => ! With.enemies.exists(_.isZerg) && defenders.count(u => With.framesSince(u.frameDiscovered) > 240) <= 1)
-      .filter(_.zone.exitNow.isDefined)
+      .filter(_.zone.exitNow.exists(e => ! farOff(e.pixelCenter, 22)))
       .map(main => (main.zone, main.zone.exitNow))
 
   val zoneAndChokeToGuard: Cache[(Zone, Option[Edge])] = new Cache(() => zoneAndChokeFor(units))
+  /** Zones of campaign maps can be a quarter of the map, and their exit sixty tiles from the base: an army there does not see
+    * the Shuttles that empty themselves on our Drones. Not for Protoss, whose plans are made for play without this. */
+  private def farOff(pixel: Pixel, tiles: Int): Boolean = Campaign.Campaign.active && ! With.self.isProtoss && pixel.pixelDistance(base.heart.center) > 32 * tiles
+  /** Bunkers and sieged Tanks of the next town are for the army, not for those at home. */
+  private def tooFar(e: UnitInfo): Boolean = farOff(e.pixel, if (e.unitClass.isBuilding || Terran.SiegeTankSieged(e)) 14 else if (With.self.isZerg) 20 else 30)
+  /** Beside buildings that must stand nobody of ours waits or hunts: a fight there may cost one of them. */
+  private def leaveAlone(pixel: Pixel): Boolean = Campaign.Campaign.besideSpared(pixel, 32 * 11)
   private def zoneAndChokeFor(defenders: Seq[FriendlyUnitInfo]): (Zone, Option[Edge]) = {
     lazy val edge = edgeToPlugFor(defenders)
     if (wallToPlug().isDefined) {
@@ -115,7 +123,7 @@ class SquadDefendBase(base: Base) extends Squad {
     }
   }
   private def guardZone: Zone = zoneAndChokeToGuard()._1
-  private def guardChoke: Option[Edge] = zoneAndChokeToGuard()._2
+  private def guardChoke: Option[Edge] = zoneAndChokeToGuard()._2.filterNot(c => farOff(c.pixelCenter, 22) || leaveAlone(c.pixelCenter))
   private def defensePoint: Pixel = wallToPlug().map(_.center).getOrElse(?(base.metro == With.geography.ourMain.metro, With.geography.ourMain, base).heart.center)
 
   val bastion: Cache[Pixel] = new Cache(() => bastionFor(guardChoke))
@@ -133,7 +141,7 @@ class SquadDefendBase(base: Base) extends Squad {
     private lazy val enemyCanAttackGround = invaders.exists(_.canAttackGround)
     // Recruitment must detect invasions even before defenders can scour them.
     lazy val breached         = breaching.nonEmpty
-    lazy val scourables       = invaders.filter(isScourable(_, defenders, enemyCanAttackGround))
+    lazy val scourables       = invaders.filter(isScourable(_, defenders, enemyCanAttackGround)).filterNot(e => tooFar(e) || leaveAlone(e.pixel))
     lazy val canScour         = scourables.nonEmpty && (
       With.geography.ourBases.size > 2 || ! With.enemies.exists(_.isZerg) || With.blackboard.wantToAttack() || scourables.exists(breaching.contains))
     lazy val travelGoal       = ?(canScour, defensePoint, choke.map(_.pixelCenter).getOrElse(bastionFor(choke)))
@@ -159,7 +167,7 @@ class SquadDefendBase(base: Base) extends Squad {
     lazy val formationBastion   = {
       val enemyTopSpeed         = Maff.max(enemies.view.filter(u => u.canAttack && ! IsWorker(u)).map(_.topSpeed)).getOrElse(2 * Terran.Vulture.topSpeed)
       val formationBastion      = Formations.march(this, bastion())
-      def sendToCenter(unit: FriendlyUnitInfo): Boolean = unit.unitClass.ranged && unit.topSpeed >= enemyTopSpeed
+      def sendToCenter(unit: FriendlyUnitInfo): Boolean = unit.unitClass.ranged && unit.topSpeed >= enemyTopSpeed && ! farOff(bastion().zone.centroid.center, 22)
       if (units.exists(sendToCenter)) {
         lazy val formationCenter  = Formations.march(this, bastion().zone.centroid.walkableTile.center)
         new Formation {
@@ -178,9 +186,11 @@ class SquadDefendBase(base: Base) extends Squad {
     val targetsUnranked =
       if        (canScour)    defense.scourables
       else if   (canWithdraw) SquadAutomation.unrankedEnRouteTo(this, vicinity).toVector
-      else                    enemies.filter(threateningBase)
+      else                    enemies.filter(threateningBase).filterNot(e => tooFar(e) || leaveAlone(e.pixel))
     setTargets(targetsUnranked.sortBy(_.pixelDistanceTravelling(vicinity)).sortBy(IsWorker).sortBy( ! _.canAttackGround))
 
+    if (Campaign.Campaign.active && With.framesSince(told) > 960) { told = With.frame
+      With.logger.debug(f"CAMPAIGN at home: ${units.size} at ${units.head.tile}, last $lastAction, base ${base.townHallTile}, stands ${bastion().tile}, exit ${guardChoke.map(_.pixelCenter.tile)}, targets ${targets.toVector.flatten.take(3).map(t => t.unitClass + " " + t.tile)}, scour $canScour, withdraw $canWithdraw, plug $canPlugEdge, placed ${formationGuard.placements.get(units.head).map(_.tile)}") }
     workerLock.setInterruptible(true)
     if (canWithdraw) {
       lastAction = "Withdraw"

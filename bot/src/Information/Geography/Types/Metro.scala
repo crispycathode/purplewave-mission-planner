@@ -26,8 +26,8 @@ class Metro(private val seedBases: Vector[Base]) extends Geo {
         .diff(output)
         .filterNot(z => z.isMain || z.isNatural)
         .filter(z =>
-          output.map(_.groundPixels(z)).min
-          <= With.geography.mains.filterNot(seedBases.contains).map(_.groundPixels(z)).min)
+          // A small mission can have one main only
+          With.geography.mains.filterNot(seedBases.contains).map(_.groundPixels(z)).forall(output.map(_.groundPixels(z)).min <= _))
 
       adjacentZones
         .foreach(adjacentZone => {

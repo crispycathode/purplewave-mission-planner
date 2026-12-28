@@ -35,7 +35,8 @@ final class UnitTracker {
 
   private def birth(bwapiUnit: bwapi.Unit): Unit = {
     val id = bwapiUnit.getID
-    if (units(id).isEmpty) {
+    // In a mission's closing scene units change hands to nobody
+    if (units(id).isEmpty && bwapiUnit.getPlayer != null) {
       bufferHistoric.removeIf(_.id == id)
       val newUnit =
         if (bwapiUnit.getPlayer.getID == With.self.id)                    bufferFriendly  .add(new FriendlyUnitInfo(bwapiUnit, id))

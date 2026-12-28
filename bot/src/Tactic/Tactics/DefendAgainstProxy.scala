@@ -21,6 +21,9 @@ class DefendAgainstProxy extends Tactic {
   
   def launch(): Unit = {
     if (With.frame > Minutes(7)()) return
+    // Cannons that a campaign map placed are no proxies: nobody has to walk to some that stand sixty tiles away and leave the
+    // workers at home alone. Not for Protoss, whose plans are made for play without this.
+    if (Campaign.Campaign.active && ! With.self.isProtoss) return
 
     // Get sorted list of proxies
     val proxies = With.units.enemy

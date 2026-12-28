@@ -43,11 +43,23 @@ final class Tactician extends TimedTask {
   // Priority tactics //
   /////////////////////
 
+  private val relocate                  = addPriorityTactic(new Campaign.TacticRelocate)
           val escort                    = addPriorityTactic(new Campaign.TacticEscort)
+          val posts                     = addPriorityTactic(new Campaign.TacticGuard)
+          val orphans                   = addPriorityTactic(new Campaign.TacticOrphans)
+          val carry                     = addPriorityTactic(new Campaign.TacticCarry)
+          val fortress                  = addPriorityTactic(new Campaign.TacticFortress)
+          val ferry                     = addPriorityTactic(new Campaign.TacticFerry)
           val airlift                   = addPriorityTactic(new Campaign.TacticAirlift)
           val run                       = addPriorityTactic(new Campaign.TacticRun)
           val raid                      = addPriorityTactic(new Campaign.TacticRaid)
+          val siege                     = addPriorityTactic(new Campaign.TacticSiege)
           val orders                    = addPriorityTactic(new Campaign.TacticOrders)
+  private val canal                     = addPriorityTactic(new Campaign.TacticCanal)
+  private val flight                    = addPriorityTactic(new Campaign.TacticFlight)
+  private val bombard                   = addPriorityTactic(new Campaign.TacticBombard)
+  private val creep                     = addPriorityTactic(new Campaign.TacticCreep)
+  private val terran                    = addPriorityTactic(new Campaign.TacticTerran)
           val workerRush                = addPriorityTactic(new WorkerRush)
           val pylonBlock                = addPriorityTactic(new TacticPylonBlock)
   private val relocateMinedOutMain      = addPriorityTactic(new TacticExpandByLiftoff)
@@ -78,6 +90,7 @@ final class Tactician extends TimedTask {
   //////////////////
 
   lazy val defenseSquads: Map[Base, SquadDefendBase] = With.geography.bases.map(base => (base, new SquadDefendBase(base))).toMap
+  private val pledged = new scala.collection.mutable.HashSet[FriendlyUnitInfo]
   private val catchDTs = new SquadCatchDTs
   val attackSquad = new SquadAttack
 
@@ -99,6 +112,8 @@ final class Tactician extends TimedTask {
     With.squads.run(budgetMs)
   }
 
+  /** Raids on several bases at once must not keep a whole army walking to and fro at home. Not for Protoss, whose plans are made for play without this. */
+  private def stayAtHome: Double = if (Campaign.Campaign.active && ! With.self.isProtoss) .35 else .7
   private def runCoreTactics(): Unit = {
 
     /////////////
@@ -109,6 +124,8 @@ final class Tactician extends TimedTask {
       .filter(d => d.bases.exists(b => (b.isOurs || b.plannedExpoRecently) && ! b.isEnemy))
       .map(new DefenseDivision(_))
       .filter(_.needsDefense)
+      // An outpost with nothing to mine is not worth the walk past the enemy
+      .filterNot(d => { val ours = d.division.bases.filter(_.isOurs); ours.nonEmpty && ours.forall(Campaign.Economy.barren.contains) })
       .sortBy(_.attackKeyDistanceTo((With.geography.home.center)))
 
     val squadsDefending = defenseDivisions.map(d => (d, defenseSquads(d.base))).distinct
@@ -125,6 +142,15 @@ final class Tactician extends TimedTask {
     // Get freelancers
     val freelancers = (new ListBuffer[FriendlyUnitInfo] ++ With.recruiter.available.view.filter(u => IsRecruitableForCombat(u) && ! Zerg.Overlord(u)))
       .sortBy(u => (u.unitClass.isTransport, - u.frameDiscovered)) // New units first, with transports after other candidates so squads that need them can still claim them
+    // Whoever has come to the fortress stays with it. A raid on an old base must not draw them away from what they guard
+    With.blackboard.garrison().foreach(at => {
+      pledged ++= freelancers.view.filter(_.pixelDistanceCenter(at) < 32 * 24)
+      pledged.retain(_.alive)
+      val (stay, free) = freelancers.toVector.partition(pledged.contains)
+      freelancers.clear(); freelancers ++= stay
+      Assignment.unitsPick(freelancers, Seq(attackSquad))
+      freelancers ++= free
+    })
     val freelancerCountInitial  = freelancers.size
     def freelancerValue         = freelancers.view.map(_.subjectiveValue).sum
     val freelancerValueInitial  = freelancerValue
@@ -133,6 +159,17 @@ final class Tactician extends TimedTask {
     // First pass gets essential defenders
     // Second pass gets additional defenders to be sure
     Seq(1.0, 0.75).foreach(ratio => squadsDefending.foreach(squad => Assignment.squadsPick(freelancers, Seq(squad._2), ratio)))
+
+    // On the way to the fortress a few at a time would be met by whole waves and lost. At home they wait until a dozen can go together
+    if (With.blackboard.garrison().isDefined) {
+      val away = freelancers.filterNot(pledged.contains).toVector
+      if (away.size >= 12) pledged ++= away
+      else if (away.nonEmpty) {
+        freelancers --= away
+        val waiting = new ListBuffer[FriendlyUnitInfo] ++ away
+        Assignment.unitsPick(waiting, Seq(defenseSquads(GetDefenseBase(With.geography.ourMain))))
+      }
+    }
 
     // Proactive Muta defense with Archon
     if (With.scouting.enemyProximity < 0.5 && MacroFacts.enemyHasShown(Zerg.Mutalisk) && ( ! With.blackboard.wantToAttack() || ! acePilots.hasFleet)) {
@@ -169,7 +206,7 @@ final class Tactician extends TimedTask {
 
     // If we want to attack and enough freelancers remain, populate the attack squad
     // TODO: If the attack goal is the enemy army, and we have a defense squad handling it, skip this step
-    if (With.blackboard.wantToAttack() && (With.blackboard.yoloing() || freelancerValue >= freelancerValueInitial * .7)) {
+    if (With.blackboard.wantToAttack() && (With.blackboard.yoloing() || With.blackboard.garrison().isDefined || freelancerValue >= freelancerValueInitial * stayAtHome)) {
       val attackQualities = attackSquad.qualityCounter.qualitiesEnemy
       // Let's set the attack squad up for success
       if (MacroFacts.enemyHasShown(Terran.MachineShop, Terran.Vulture, Terran.SpiderMine, Terran.SiegeTankUnsieged, Terran.SiegeTankSieged)) {

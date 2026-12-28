@@ -17,7 +17,14 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
   // A town hall of another race whose own workers have a standing order to mine there is no business of ours
   private def ours(hall: UnitInfo): Boolean = hall.unitClass.race == With.self.raceCurrent || ! With.blackboard.orders().exists(_.work)
   private def isValidResource (unit: UnitInfo): Boolean = isValidMineral(unit) || isValidGas(unit)
-  private def isValidMineral  (unit: UnitInfo): Boolean = unit.alive && (unit.base.exists(longDistanceBases.contains) || unit.base.exists(isValidBase)) && unit.mineralsLeft > 0
+  private def isValidMineral  (unit: UnitInfo): Boolean = unit.alive && (unit.base.exists(longDistanceBases.contains) || unit.base.exists(isValidBase)) && unit.mineralsLeft > 0 && ! underFire(unit)
+  /** In a mission a base of ours can be next door to one of the enemy: workers must not go one by one to patches that his Photon Cannons reach. */
+  private val guarded = new mutable.HashMap[UnitInfo, (Int, Boolean)]
+  private def underFire(mineral: UnitInfo): Boolean = Campaign.Campaign.active && ! With.self.isProtoss && {
+    if ( ! guarded.get(mineral).exists(g => With.framesSince(g._1) < 72)) guarded(mineral) = (With.frame, With.units.enemy.exists(e =>
+      e.unitClass.isStaticDefense && e.canAttackGround && e.likelyStillThere && e.pixelDistanceEdge(mineral) < e.pixelRangeGround + 48))
+    guarded(mineral)._2
+  }
   private def isValidGas      (unit: UnitInfo): Boolean = unit.alive && (unit.base.exists(longDistanceBases.contains) || unit.base.exists(isValidBase)) && unit.isOurs && unit.unitClass.isGas && unit.remainingCompletionFrames < 24 * 5
   private class Slot(var resource: UnitInfo, val order: Int) {
     val tile        : Tile    = resource.tileTopLeft
@@ -57,7 +64,10 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
   private lazy val baseCosts: Map[(Base, Base), Double] = With.geography.bases
     .flatMap(baseA => With.geography.bases.map(baseB => (baseA, baseB)))
     .map(basePair => (basePair, basePair._1.heart.walkableTile.groundPixels(basePair._2.heart.walkableTile))).toMap
-  private lazy val naturalCost = With.geography.mains.view.map(b => baseCosts(b, b.natural.getOrElse(b))).max
+  // On a campaign map the "natural" can lie on the far side: workers there would spend their time walking from base to base
+  // through the enemy. Protoss plans are made for the usual way, which stays as it is for them
+  private lazy val stayNear = Campaign.Campaign.active && ! With.self.isProtoss
+  private lazy val naturalCost = { val cost = With.geography.mains.view.map(b => baseCosts(b, b.natural.getOrElse(b))).max; if (stayNear) Math.min(cost, 32 * 40.0) else cost }
 
   private val assignments = new mutable.HashMap[FriendlyUnitInfo, Slot]()
   private var workers: collection.Set[FriendlyUnitInfo] = mutable.Set.empty
@@ -66,6 +76,7 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
   private var mineralSlotCount      : Int = 0
   private var longDistanceBases     : Seq[Base] = Seq.empty
   private var gasWorkersToAdd       : Int = 0
+  private var gasWanted, gasTold    : Int = 0
 
   // A signal on whether we are holding back on gas production due to a surplus,
   // particularly so MacroSim knows to project gas availability optimistically.
@@ -143,6 +154,12 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
     gasWorkersDesired         = gasWorkersBaseTarget // For setting this external signal, use the target prior to counting gas pumps
     gasIsCappedOnQuantity     = With.self.gas >= gasGoalMinimum && gasWorkersHardMaximum > 0
 
+    // When nobody mines gas beside a gas building of ours, say what stands in the way
+    if (gasWorkersToAdd <= 0 || With.self.gas > 100) gasWanted = With.frame
+    val starvedOfGas = stayNear && With.framesSince(gasWanted) > 24 * 15
+    if (starvedOfGas && With.framesSince(gasTold) > 24 * 60) { gasTold = With.frame
+      With.logger.debug(f"CAMPAIGN nobody goes for gas: have $gasWorkersNow, want $gasWorkerTarget (ratio $gasWorkersRatioTarget, trips $gasWorkersTripMinimum to $gasWorkersTripMaximum, places $gasWorkersHardMinimum to $gasWorkersHardMaximum), ${workers.size} workers, unassigned ${unassigned.map(_.tile).mkString(" ")}, pumps ${gasPumps.map(_.tileTopLeft).mkString(" ")}") }
+
     if (doInitialSplit()) return
 
     assignments.view.filter(a => ! a._1.alive && longDistanceBases.contains(a._2.base)).map(_._2.base).toVector.distinct.foreach(Campaign.Economy.workerLost)
@@ -165,7 +182,7 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
       })
     }
     // Find some workers to reassign to gas
-    else if (gasWorkersToAdd > unassigned.size) {
+    else if (gasWorkersToAdd > (if (starvedOfGas) 0 else unassigned.size)) {
       val reassignableMineralSlots = bases.view
         .flatMap(gasSlots(_).view.filter(_.free)) // For each free gas slot,
         .sortBy(slot => mineralSaturation(slot.base)) // ordered by same-base mineral saturation,
@@ -293,7 +310,7 @@ class Gathering extends TimedTask with AccelerantMinerals with Zippers {
   private def tryGas(worker: FriendlyUnitInfo): Boolean = {
     val base = nearestBase(worker)
     def basesNear(worker: FriendlyUnitInfo): Seq[Base] = bases.view.filter(baseCosts(_, base) <= naturalCost)
-    def basesFar(worker: FriendlyUnitInfo): Seq[Base] = bases.view.filter(baseCosts(_, base) > naturalCost)
+    def basesFar(worker: FriendlyUnitInfo): Seq[Base] = bases.view.filter(b => baseCosts(b, base) > naturalCost && ( ! stayNear || baseCosts(b, base) < 32 * 64))
     val slot = gasSlots(base).find(s => s.free && s.order < 4).orElse(
       basesNear(worker).sortBy(baseCosts(_, base)).flatMap(gasSlots(_)).find(s => s.free && s.order < 4)).orElse(
         basesFar(worker).sortBy(baseCosts(_, base)).flatMap(gasSlots(_)).find(s => s.free && s.order < 4)).orElse(

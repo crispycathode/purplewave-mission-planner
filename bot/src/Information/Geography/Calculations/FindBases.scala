@@ -20,10 +20,14 @@ object FindBases {
     
     // Start locations are free base placements.
     val startTiles    = With.geography.startLocations.toArray
-    val startPixels   = startTiles.map(Protoss.Nexus.tileArea.add(_).center)
-  
+    
     // Get every resource on the map
     val allResources  = With.units.neutral.filter(unit => unit.unitClass.isGas || unit.unitClass.isMinerals)
+
+    // A Terran town of a mission may start out of reach of any minerals. Then it is no base, and what lies around it makes bases of its own
+    val poorStarts    = if (Campaign.Campaign.present && With.game.self.getRace == bwapi.Race.Terran) startTiles.filter(t =>
+      allResources.filter(r => r.unitClass.isMinerals && Protoss.Nexus.tileArea.add(t).center.pixelDistance(r.pixel) <= 32 * 10).map(_.mineralsLeft).sum < 1500) else Array.empty[Tile]
+    val startPixels   = startTiles.filterNot(poorStarts.contains(_)).map(Protoss.Nexus.tileArea.add(_).center)
     
     // Get every resource that isn't a mineral block and isn't tied to a start location
     val baseResources = allResources.filterNot(_.isBlocker)
@@ -33,11 +37,16 @@ object FindBases {
     val clusters = clusterResourcePatches(expoResources)
   
     // Find base positions
-    val exclusions = measureExclusions(expoResources)
-    val expansions = clusters.flatMap(cluster => bestTownHallTile(cluster, exclusions))
+    // Missions have patches with so little left that they pass for blockers. The game keeps town halls away from those too
+    val near = if (Campaign.Campaign.present && With.game.self.getRace != bwapi.Race.Protoss) allResources.filterNot(r => startPixels.exists(_.pixelDistance(r.pixel) <= baseRadiusPixels)) else expoResources
+    val exclusions = measureExclusions(near)
+    // Of two sites close to each other the first is kept. On mission maps that may be one for a single small patch
+    val terran = Campaign.Campaign.present && With.game.self.getRace == bwapi.Race.Terran
+    val richest = if (terran) clusters.toVector.sortBy(c => - c.map(r => r.mineralsLeft + r.gasLeft).sum) else clusters
+    val expansions = richest.flatMap(cluster => bestTownHallTile(cluster, exclusions).orElse(if (terran) bestTownHallTile(cluster, exclusions, anyAltitude = true) else None))
     
     // Merge nearby base positions (like the middle of Heartbreak Ridge)
-    val output = mergeBases(startTiles ++ expansions)
+    val output = mergeBases(startTiles.filterNot(poorStarts.contains(_)) ++ expansions) ++ neededStarts(startTiles, poorStarts)
 
     if (output.size <= With.geography.startLocations.size) {
       With.logger.warn("Only found " + output.size + " bases (frame" + With.frame + ")")
@@ -52,6 +61,11 @@ object FindBases {
     output
   }
   
+  /** Poor starts that must be bases all the same. The geography measures everything from the starts that are bases,
+    * so when all of them are poor (a mission on foot, on a map without minerals) all of them stay. */
+  private[Geography] def neededStarts(starts: Seq[Tile], poor: Seq[Tile]): Seq[Tile] =
+    if (starts.forall(poor.contains)) poor else Seq.empty
+  
   private def clusterResourcePatches(resources: Iterable[ForeignUnitInfo]): Iterable[Iterable[ForeignUnitInfo]] = {
     val shouldLimitRegion = ! Hunters() // Hack -- fix the top-right position on Hunters
     Cluster[ForeignUnitInfo](resources, baseRadiusPixels, limitRegion = shouldLimitRegion, _.pixel).values
@@ -63,7 +77,8 @@ object FindBases {
   
   private def bestTownHallTile(
     resources   : Iterable[ForeignUnitInfo],
-    exclusions  : Set[Tile])
+    exclusions  : Set[Tile],
+    anyAltitude : Boolean = false)
       : Option[Tile] = {
   
     val centroid      = Maff.centroid(resources.map(_.pixel)).tile
@@ -72,7 +87,7 @@ object FindBases {
     val candidates =
       Circle(searchRadius)
         .map(centroid.add)
-        .filter(isLegalTownHallTile(_, exclusions, altitude))
+        .filter(t => isLegalTownHallTile(t, exclusions, if (anyAltitude && t.valid) With.game.getGroundHeight(t.bwapi) else altitude))
     
     if (candidates.isEmpty) return None
     Some(candidates.minBy(cost(_, resources)))

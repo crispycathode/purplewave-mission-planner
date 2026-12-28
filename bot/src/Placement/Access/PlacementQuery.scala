@@ -131,10 +131,13 @@ class PlacementQuery {
   }
 
   def townHallFoundations: Seq[Foundation] = {
-    ?(Campaign.Campaign.active && With.geography.ourBases.exists(_.townHall.isDefined), With.geography.sitesOurs, With.geography.preferredExpansionsOurs)
+    ?(Campaign.Campaign.active && ( ! With.self.isProtoss || With.geography.ourBases.exists(_.townHall.isDefined)), { val sites = With.geography.sitesOurs; val held = sites.filter(Campaign.Economy.guarded.contains(_)); if (held.isEmpty) sites else held }, With.geography.preferredExpansionsOurs)
       .map(_.townHallTile)
-      .map(With.placement.get)
-      .flatten
+      .flatMap(t => {
+        val planned = With.placement.get(t).toSeq
+        // The layout leaves out sites that do not fit it, and then no town hall would ever be built there
+        if (planned.nonEmpty || ! Campaign.Campaign.active || With.self.isProtoss) planned else PlacementQuery.legalHall(t).toSeq.map(Foundation(_, new Placement.Templating.TemplatePoint(Mathematics.Points.Point(0, 0), new Placement.Templating.TemplatePointRequirement(4, 3).withLabels(PlaceLabels.TownHall))))
+      })
   }
 
   def gasFoundations: Seq[Foundation] = {
@@ -194,4 +197,18 @@ class PlacementQuery {
   }
 
   override def toString: String = f"PlacementQuery Req$requirements) Pref$preferences)".replace("PQP", "")
+}
+
+object PlacementQuery {
+  private val halls = new scala.collection.mutable.HashMap[Tile, (Int, Option[Tile])]
+  /** The site of a base as computed can lie on ground where nothing may be built (as in Brood War Zerg mission 7): then the nearest legal place. */
+  def legalHall(site: Tile): Option[Tile] = {
+    val hall = if (With.self.isZerg) Zerg.Hatchery else Terran.CommandCenter
+    def legal(t: Tile) = t.valid && t.add(4, 3).valid && With.architecture.assess(t, hall) == Placement.Architecture.ArchitecturalAssessment.Accepted
+    halls.get(site).filter(h => With.framesSince(h._1) < 240 && h._2.forall(legal)).map(_._2).getOrElse({
+      val found = Maff.minBy(for (x <- -6 to 6; y <- -6 to 6; t = site.add(x, y); if legal(t)) yield t)(t => (Math.abs(t.x - site.x) + Math.abs(t.y - site.y)).toDouble)
+      if ( ! halls.get(site).exists(_._2 == found)) With.logger.debug(f"CAMPAIGN town hall for the site $site goes to $found")
+      halls(site) = (With.frame, found)
+      found })
+  }
 }

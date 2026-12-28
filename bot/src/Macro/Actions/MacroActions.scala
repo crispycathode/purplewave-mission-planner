@@ -73,6 +73,10 @@ trait MacroActions extends MacroCounting {
     Pump(unitClass, maximumTotal, maximumConcurrently)
   }
   def pumpWorkers(oversaturate: Boolean = false, maximumTotal: Int = 75, maximumConcurrently: Int = 2): Unit = {
+    pump(With.self.workerClass, workersWanted(oversaturate, maximumTotal), maximumConcurrently)
+  }
+  /** As many workers as our bases have use for. */
+  def workersWanted(oversaturate: Boolean = false, maximumTotal: Int = 75): Int = {
     val builderCount = ?(With.self.isTerran, 3, ?(With.self.isZerg, 2, 0))
     var max = ?(oversaturate, 15, 0) // 6 less than 21; one town hall can produce 6 workers in the time it takes to finish a new town hall
     With.geography.ourBases.foreach(base =>
@@ -82,8 +86,7 @@ trait MacroActions extends MacroCounting {
       .sum)
     // Where the minerals have run out more workers have nothing to do
     max = Math.max(max, ?(Campaign.Campaign.active && With.geography.ourBases.nonEmpty, 12, 21))
-    max = Math.min(max, maximumTotal)
-    pump(With.self.workerClass, max, maximumConcurrently)
+    Math.min(max, maximumTotal)
   }
   def pumpRatio(unitClass: UnitClass, minimum: Int, maximum: Int, ratios: Seq[MatchingRatio], round: Rounding = Rounding.Up): Unit = {
     PumpRatio(unitClass, minimum, maximum, ratios, round)
@@ -136,15 +139,15 @@ trait MacroActions extends MacroCounting {
   }
 
   // For expansion logic, avoid relying on info from Geography, which can lag and cause float or potentially double-expanding
-  private def completeBases       : Int = ourBaseTownHalls.count(b => b.complete)
-  private def completeMiningBases : Int = ourBaseTownHalls.count(b => b.complete && b.base.exists(isMiningBase))
+  private def completeBases       : Int = ourBaseTownHalls.count(b => b.openForBusiness)
+  private def completeMiningBases : Int = ourBaseTownHalls.count(b => b.openForBusiness && b.base.exists(isMiningBase))
 
-  def expandNTimes        (times: Int)    : Unit = if (times > 0) get(times + unitsComplete(With.self.townHallClass), With.self.townHallClass)
+  def expandNTimes        (times: Int)    : Unit = if (times > 0) get(times + With.macroCounts.oursComplete(With.self.townHallClass), With.self.townHallClass)
   def expandOnce()                        : Unit = expandNTimes(1)
   def requireBases        (count: Int)    : Unit = expandNTimes(count - completeBases)
   // No more than the map has, or we would go on building town halls where there is nothing to mine
   private def possibleMiningBases : Int = With.geography.bases.count(b => isMiningBase(b) && ! b.owner.isEnemy)
-  def requireMiningBases  (count: Int)    : Unit = if (Campaign.Campaign.active && ourBaseTownHalls.nonEmpty) {
+  def requireMiningBases  (count: Int)    : Unit = if (Campaign.Campaign.townAloft) {} else if (Campaign.Campaign.active && ourBaseTownHalls.nonEmpty) {
     // Money kept for a town hall that has no site, or none a builder reaches alive, is kept for ever
     expandNTimes(Math.min(count, With.geography.ourMiningBases.size + With.geography.sitesOurs.size) - completeMiningBases)
   } else expandNTimes(Math.min(count, Math.max(1, possibleMiningBases)) - completeMiningBases)

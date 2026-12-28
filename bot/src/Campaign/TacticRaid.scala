@@ -406,7 +406,7 @@ class TacticRaid extends Tactic {
     }
   }
 
-  /** Wait there. Slipping away from every detector that passed brought the witness into sight of more of them. */
+  /** Wait there. Slipping away from every detector that passes would bring the witness into sight of more of them. */
   private class Lurk(at: Pixel) extends Action {
     override protected def perform(unit: FriendlyUnitInfo): Unit = {
       if (With.framesSince(told) > 240) {

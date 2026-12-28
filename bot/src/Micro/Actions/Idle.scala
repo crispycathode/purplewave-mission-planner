@@ -33,6 +33,7 @@ object Idle extends Action {
     Meld,
     Build,
     FinishConstruction,
+    Campaign.LeaveAlone,
     FightOrFlee,
     Repair,
     GetRepairedMobile,

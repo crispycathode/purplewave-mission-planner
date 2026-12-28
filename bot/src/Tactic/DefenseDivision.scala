@@ -24,8 +24,13 @@ class DefenseDivision(val division: Division) extends UnitGroup {
   val needsDefense: Boolean = enemiesInner.view.map(defenseDanger).sum >= 1.0
 
   lazy val base: Base =
-    GetDefenseBase(division.bases
-      .minBy(b => (! b.plannedExpoRecently, ! b.isOurs, ! b.isEnemy, - b.economicValue()))) // TODO: Base defense logic needs to handle case where OTHER bases need scouring and not concave in just one
+    GetDefenseBase(atRisk.getOrElse(division.bases
+      .minBy(b => (! b.plannedExpoRecently, ! b.isOurs, ! b.isEnemy, - b.economicValue())))) // TODO: Base defense logic needs to handle case where OTHER bases need scouring and not concave in just one
+
+  /** The town that has them in it: an army that guards the site of a new base must still defend the workers at home. */
+  private def atRisk: Option[Base] = if (Campaign.Campaign.active && ! With.self.isProtoss)
+    Maff.minBy(division.bases.filter(b => b.isOurs && b.townHall.isDefined && b.mineralsLeft > 0 && enemiesInner.exists(_.pixelDistanceCenter(b.heart.center) < 32 * 25)))(b => enemiesInner.map(_.pixelDistanceCenter(b.heart.center)).min)
+    else None
 
   override def groupUnits: Seq[UnitInfo] = enemiesInner
 

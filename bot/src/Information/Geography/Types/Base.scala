@@ -19,6 +19,8 @@ final class Base(val name: String, val townHallTile: Tile, val tiles: Set[Tile])
   val economicValue           : Cache[Double]     = new Cache(() => units.view.filter(u => u.unitClass.isBuilding || u.unitClass.isWorker).map(_.subjectiveValue).sum)
   var natural                 : Option[Base]      = None
   var naturalOf               : Option[Base]      = None
+  /** Geysers and minerals of this base that lie in another zone, as the odd bases of missions have. */
+  var strayGas                : Vector[Tile]      = Vector.empty
   var townHall                : Option[UnitInfo]  = None
   var units                   : Vector[UnitInfo]  = Vector.empty
   var gas                     : Vector[UnitInfo]  = Vector.empty

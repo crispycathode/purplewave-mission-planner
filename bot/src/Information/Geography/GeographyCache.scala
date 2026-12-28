@@ -28,7 +28,7 @@ trait GeographyCache extends GeographyBuilder {
   protected val ourNaturalCache: Cache[Base] = new Cache(() =>
     geo.ourMain.natural.filter(_.naturalOf.exists(_.isOurs))
     .orElse(geo.bases.find(_.naturalOf.exists(_.isOurs)))
-    .getOrElse(geo.bases.filterNot(geo.ourMain==).minBy(_.townHallTile.groundPixels(geo.ourMain.townHallTile))))
+    .getOrElse(Maff.orElse(geo.bases.filterNot(geo.ourMain==), geo.bases).minBy(_.townHallTile.groundPixels(geo.ourMain.townHallTile))))
 
   protected val ourFoyerCache: Cache[Base] = new Cache(() =>
     Some(ourNaturalCache())

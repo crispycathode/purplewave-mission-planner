@@ -24,7 +24,7 @@ object FindNatural {
       .flatMap(base => With.paths.zonePath(main.zone, base.zone).map(path => Candidate(
         base,
         base.heart.groundTiles(main.heart),
-        enemyMains.map(enemyMain => base.heart.groundTiles(enemyMain.heart)).min,
+        enemyMains.map(enemyMain => base.heart.groundTiles(enemyMain.heart)).fold(Int.MaxValue)(Math.min(_, _)), // None: a mission whose enemy has lost his
         path.zones)))
       .filter(candidate => candidate.distanceMain < candidate.distanceEnemy)
       .toVector

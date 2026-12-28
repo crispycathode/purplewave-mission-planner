@@ -15,6 +15,7 @@ class TacticMonitor extends Tactic {
   val scouts: LockUnits = new LockUnits(this, IsAny(Protoss.Observer, Zerg.Overlord), CountOne, interruptable = false)
 
   override def launch(): Unit = {
+    if (Campaign.Campaign.active && With.self.isZerg)       return // Overlords stay at home
     var bases = With.geography.enemyBases
     if (bases.isEmpty)                                      return
     if ( ! With.blackboard.monitorBases())                  return

@@ -65,6 +65,7 @@ class PurpleWave extends DefaultBWListener {
 
   override def onUnitDestroy(unit: bwapi.Unit): Unit = {
     JBWEBWrapper.onUnitDestroy(unit)
+    tryCatch(() => Campaign.Campaign.onDestroy(unit))
     tryCatch(() => With.units.onUnitDestroy(unit))
   }
 

@@ -10,9 +10,10 @@ import Tactic.Production.ProduceBuilding
 import scala.collection.mutable
 
 /** Says whether a building in this place would shut a Dragoon in, or a part of our base off, from the rest of the map.
+  * Without this a part of the army can be stuck behind our own Gateways and Cannons.
   *
-  * Once ten of an army's 25 Dragoons stood behind our own Gateways and Cannons for the rest of the game. The map is
-  * counted in the game's walk cells of 8 pixels, four to a tile each way; a Dragoon needs five of them each way.
+  * The map is counted in the game's walk cells of 8 pixels, four to a tile each way; a Dragoon needs five of them each
+  * way.
   */
 object WayOut {
 
@@ -60,8 +61,8 @@ object WayOut {
   /** Some places went unexamined in this frame, so that finding none does not mean there is none. */
   def spent: Boolean = askedAt == With.frame && floods >= 6
 
-  /** Whether this building must not stand there. Each new place costs a search of the whole map. Beyond `most` of them in
-    * a frame the answer is no place, for now; what is known stays known, so that asking again gets further.
+  /** Whether this building must not stand there. Each new place costs a search of the whole map. Beyond `most` of them
+    * in a frame the answer is no place, for now; what is known stays known, so that asking again gets further.
     */
   def shutsIn(tile: Tile, building: UnitClass, most: Int = 6): Boolean = (
     Campaign.active

@@ -9,5 +9,5 @@ object IsRecruitableForCombat extends UnitFilter {
     && ! unit.unitClass.isWorker
     && ! Zerg.Larva(unit)
     && unit.remainingCompletionFrames < 48
-    && (unit.unitClass.canMove || unit.unitClass.isTank || (unit.unitClass.isBuilding && unit.flying)))
+    && (unit.unitClass.canMove || unit.unitClass.isTank || (unit.unitClass.isBuilding && unit.flying && ! Campaign.Campaign.active)))
 }

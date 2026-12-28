@@ -15,18 +15,46 @@ abstract class CampaignGameplan extends GameplanImperative {
   /** Where to keep the screen, when a mission script must be kept waiting. */
   def holdScreenOn: Option[Pixel] = None
 
+  /** Where the last scene of the mission plays. Its script moves the screen there before it stops the game, and
+    * meanwhile the hero who has come to the last beacon can still be killed. So we look there already when he comes.
+    */
+  def scene: Option[Pixel] = None
+
   /** Units squads must leave alone, such as a hero who has to survive. */
   def keepOut(unit: FriendlyUnitInfo): Boolean = false
+
+  /** One the mission may not lose. */
+  def treasured(unit: FriendlyUnitInfo): Boolean = false
 
   /** Called when the plan was changed in the middle of the game (Branch.scala). */
   def planChanged(): Unit = {}
 
   protected def tile(x: Int, y: Int): Pixel = Tile(x, y).center
 
-  protected def haveBase: Boolean = With.units.ours.exists(_.unitClass.isTownHall)
+  /** Asked for every unit, so counted once a frame. A town hall without workers or money for one, such as the Hives we
+    * rescue in Brood War Zerg mission 1, is no base: the army must not wait there to grow.
+    */
+  protected def haveBase: Boolean = {
+    if (hallsAt != With.frame) {
+      hallsAt = With.frame
+      halls = With.units.ours.exists(_.unitClass.isTownHall) &&
+        (With.self.isProtoss || With.self.minerals >= 50 ||
+          With.units.ours.exists(u => u.unitClass.isWorker || ProxyBwapi.Races.Zerg.Egg(u)))
+    }
+    halls
+  }
+
+  private var hallsAt = -1
+  private var halls   = false
 
   protected def army: Vector[FriendlyUnitInfo] =
     With.units.ours.filter(unit => IsWarrior(unit) && Campaign.mayRecruit(unit)).toVector
+
+  /** How big the army is, in Zealots or Dragoons, which take two supply each: a Hydralisk counts half, a Zergling a
+    * quarter.
+    */
+  protected def mass: Int =
+    if (With.self.isProtoss) army.size else army.map(_.unitClass.supplyRequired400).sum / 4
 
   protected def armyCenter: Pixel =
     if (army.isEmpty) With.geography.home.center else Maff.exemplar(army.map(_.pixel))
@@ -42,7 +70,8 @@ abstract class CampaignGameplan extends GameplanImperative {
     * So after making no progress for a while (time for shields to recharge) it presses on whatever the odds,
     * until it has broken through: 20 tiles nearer, or somewhere new to go.
     */
-  def goTo(pixel: Pixel, boldness: Double = 1.0, patienceSeconds: Int = 45): Unit = {
+  def goTo(place: Pixel, boldness: Double = 1.0, patienceSeconds: Int = 45): Unit = {
+    val pixel    = Jumps.toward(armyCenter, place)
     val distance = armyCenter.groundPixels(pixel)
     val moved    = pixel.pixelDistance(bound) > 32 * 8
     if (moved || distance < nearest - 32 * 4) {
@@ -171,7 +200,7 @@ abstract class CampaignGameplan extends GameplanImperative {
   private var spare = 0
 
   /** Gateway army from whatever the mission and the limits allow. */
-  protected def gatewayArmy(gateways: Int): Unit = {
+  protected def gatewayArmy(gateways: Int): Unit = if (With.self.isProtoss) {
     val dragoons = Campaign.canMake(Protoss.Dragoon)
     val zealots  = Campaign.canMake(Protoss.Zealot)
     getWorking(1, Protoss.Gateway)
@@ -180,17 +209,28 @@ abstract class CampaignGameplan extends GameplanImperative {
       getWorking(1, Protoss.CyberneticsCore)
       get(Protoss.DragoonRange)
     }
-    // Pumping books all the money for minutes ahead, so what is requested after it never comes. Ask first for
-    // as many Gateways as the workers can keep busy, and for upgrades once there is an army to use them.
+    // Against the Guardians and the Overlords full of troops that come to a fortress. A standing order keeps them there
+    if (
+      With.blackboard.garrison().isDefined && Campaign.canMake(Protoss.Corsair) &&
+      With.blackboard.orders().exists(_.kinds("Protoss_Corsair"))
+    ) {
+      getWorking(1, Protoss.Stargate)
+      get(6, Protoss.Corsair)
+    }
+    // Pumping books all the money for minutes ahead, so what is requested after it never comes. Ask first for as many
+    // Gateways as the workers can keep busy, and for upgrades once there is an army to use them.
     getWorking(Math.min(gateways, units(IsWorker) / 4), Protoss.Gateway)
     if (units(Protoss.Gateway) >= 3 && army.size >= 12) {
       getWorking(1, Protoss.Forge)
       upgradeContinuously(Protoss.GroundDamage)
     }
     if (dragoons && (!zealots || units(Protoss.Dragoon) < 2 * units(Protoss.Zealot))) pump(Protoss.Dragoon)
-    if (zealots) pump(Protoss.Zealot)
+    // A fortress is attacked by Guardians and Mutalisks in the end: no Zealots while there is gas for Dragoons
+    if (zealots && !(dragoons && With.blackboard.garrison().isDefined && With.self.gas >= 150))
+      pump(Protoss.Zealot)
     if (dragoons) pump(Protoss.Dragoon)
-    if (have(Protoss.Forge)) buildCannonsAtBases(if (With.units.countOurs(Protoss.Gateway) >= 4) 4 else 2)
+    if (have(Protoss.Forge) && With.blackboard.garrison().isEmpty)
+      buildCannonsAtBases(if (With.units.countOurs(Protoss.Gateway) >= 4) 4 else 2)
     // Money left over buys more places to spend it
     if (With.self.minerals > 700 && units(Protoss.Gateway) >= gateways / 2 && With.frame > 24 * 60)
       spare = Math.max(spare, Math.min(8, With.self.minerals / 350))

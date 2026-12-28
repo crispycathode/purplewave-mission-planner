@@ -63,29 +63,33 @@ object Root extends Action {
     private lazy val destinationFarAway     = unit.pixelDistanceCenter(unit.agent.destinationFinal()) > 32 * 4 && ! nearFormationPoint
     private lazy val hugged                 = weAreATank && unit.matchups.threats.exists(t => ! t.flying && t.pixelDistanceEdge(unit) <= 96) && unit.matchups.targets.nonEmpty && unit.matchups.targets.forall(_.pixelDistanceEdge(unit) <= 96)
     
+    // On the march in a mission nothing is near: a Tank that sieges then, as the first of its squad, plugs a narrow way for good
+    private lazy val nobodyNear             = Campaign.Campaign.active && weAreATank && With.blackboard.attackDestination().exists(_.pixelDistance(unit.pixel) > 32 * 14) && ! unit.matchups.targets.exists(t => t.likelyStillThere && unit.pixelDistanceEdge(t) < maxRange + 32 * 4)
+    
     lazy val mustBeUnrooted: Boolean = (
           (threatsButNoTargets              )
       ||  (weAreATank && insideNarrowChoke  )
       ||  (beingPickedUp                    )
       ||  (outOfCombat && inTheWay          )
       ||  hugged
+      ||  (weAreATank && Campaign.Campaign.besideSpared(unit.pixel, 32 * 17))
     )
     lazy val mustNotRoot: Boolean = (
           (retreating && ! protectingBase   )
       ||  (weAreATank && insideTurretRange  )
     )
     lazy val wantsToRoot: Boolean = (
-          (nearFormationPoint               )
+          (nearFormationPoint && ! nobodyNear)
       ||  (turretsInRange                   )
       ||  (weAreATank && buildingInRange    )
       ||  (girdForCombat                    )
-      ||  (amongClosestThird                )
+      ||  (amongClosestThird && ! nobodyNear)
       ||  (duckForCover                     )
       ||  (letsKillThemAlready              )
     )
     lazy val wantsToUnroot: Boolean = (
           (mustBeUnrooted                   )
-      ||  (destinationFarAway               )
+      ||  (destinationFarAway || nobodyNear )
     )
     
     lazy val shouldRoot   : Boolean = ! mustBeUnrooted && ( ! weAreRooted && wantsToRoot    && ! mustNotRoot)

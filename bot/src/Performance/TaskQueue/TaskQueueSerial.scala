@@ -1,5 +1,6 @@
 package Performance.TaskQueue
 
+import Lifecycle.With
 import Performance.Tasks.TimedTask
 import Performance.Timer
 
@@ -21,8 +22,11 @@ class TaskQueueSerial(val tasks: TimedTask*) extends TimedTask {
   override def onRun(budgetMs: Long): Unit = {
     val timer = new Timer(budgetMs)
     var proceed = true
+    // A due queue is run with whatever is left of the frame, and that is often nothing: it would then do nothing and still count as run,
+    // and a big army would stand without orders for minutes. In a mission, where nobody counts slow frames, each run does one task at least.
+    var owed = Campaign.Campaign.active && ! With.self.isProtoss
     while (proceed) {
-      if (timer.redLight) {
+      if (timer.redLight && ! owed) {
         proceed = false
       } else if (index >= tasks.length) {
         // We have reached the end of the task queue.
@@ -31,7 +35,8 @@ class TaskQueueSerial(val tasks: TimedTask*) extends TimedTask {
         index = 0
       } else {
         val task = tasks(index)
-        proceed = task.safeToRun(timer.remaining)
+        proceed = owed || task.safeToRun(timer.remaining)
+        owed = false
         if (proceed) {
           task.run(timer.remaining)
           if (task.isComplete) {

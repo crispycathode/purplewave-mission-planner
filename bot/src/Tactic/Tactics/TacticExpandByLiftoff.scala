@@ -9,7 +9,7 @@ import scala.collection.immutable.HashMap
 
 final class TacticExpandByLiftoff extends Tactic {
 
-  override def launch(): Unit = {
+  override def launch(): Unit = if ( ! Campaign.Campaign.townAloft) {
     val minedOutCCs = With.units.ours.filter(Terran.CommandCenter).filter(cc => cc.flying || cc.base.exists(b => b.mineralsLeft == 0 && (b.gasLeft == 0 || With.geography.ourMiningBases.isEmpty))).toVector
     val goals       = With.geography.preferredExpansionsOurs.take(minedOutCCs.length).map(_.townHallTile)
     var mapping     = new HashMap[UnitInfo, Tile]()

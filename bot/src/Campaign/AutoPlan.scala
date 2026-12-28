@@ -3,19 +3,19 @@ package Campaign
 import Lifecycle.With
 import Mathematics.Maff
 import Mathematics.Points.{Pixel, Tile, TileRectangle}
-import ProxyBwapi.Races.Protoss
+import ProxyBwapi.Races.{Protoss, Zerg}
 import ProxyBwapi.UnitClasses.{UnitClass, UnitClasses}
 import ProxyBwapi.UnitInfo.FriendlyUnitInfo
-import bwapi.UnitType
+import bwapi.{TechType, UnitType, UpgradeType}
 import mjson.Json
 
 import scala.collection.JavaConverters._
 
 /** The plan the bot makes for itself when a mission gives it a base and there is no plan file.
   *
-  * It is written in the words of a plan file: production, how many march, which enemy bases to clear first,
-  * and what to do with units of another race. It is made once, when we first have a base. A plan file is used
-  * as it is, unless it says "auto": true. Then what it leaves out is filled in here.
+  * It is written in the words of a plan file: production, how many march, which enemy bases to clear first, and what to
+  * do with units of another race. It is made once, when we first have a base. A plan file is used as it is, unless it
+  * says "auto": true. Then what it leaves out is filled in here.
   */
 object AutoPlan {
   private final val TileSize = 32 // pixels
@@ -26,7 +26,13 @@ object AutoPlan {
     * @param goals   the places the mission wants us to reach or clear
     * @param protect units that must not die
     */
-  def fill(brief: Json, plan: Json, goals: Seq[Pixel], protect: FriendlyUnitInfo => Boolean): Unit = {
+  def fill(
+      brief: Json,
+      plan: Json,
+      goals: Seq[Pixel],
+      protect: FriendlyUnitInfo => Boolean,
+      hold: Boolean = false
+  ): Unit = {
     val home = With.geography.home.center
 
     def set(key: String, value: => Any): Unit = if (!plan.has(key)) {
@@ -38,14 +44,26 @@ object AutoPlan {
     // "marchAt" is another way to say when the army leaves, and excludes these three
     if (!plan.has("marchAt")) {
       val enemyBuildings = brief.at("enemyBuildings").asJsonList.asScala.size
-      set("army", Math.min(62, 28 + enemyBuildings * 6 / 10))
+      // Counted in Zealots (CampaignGameplan.mass): 50 Zerg are a hundred Hydralisks, and the Drones need supply as
+      // well
+      set(
+        "army",
+        if (wings(brief, goals)) 28
+        else if (With.self.isTerran && enemyBuildings == 0) 6
+        else if (!With.self.isProtoss) Math.min(50, 22 + enemyBuildings / 2)
+        else Math.min(62, 28 + enemyBuildings * 6 / 10)
+      )
       set("retreat", plan.at("army").asInteger / 3)
       set("learn", 1.25)
     }
     set("waitAtHome", true)
     set("conquer", basesOnTheWay(brief, home, goals).map(coordinates))
     set("orders", orders(brief, home, protect))
-    set("production", production)
+    set(
+      "production",
+      if (With.self.isZerg) zerg(brief, goals)
+      else if (With.self.isTerran) terran(brief, hold) else production
+    )
     set("keepClear", gapsNearHome(home, goals).map(corners))
   }
 
@@ -192,6 +210,329 @@ object AutoPlan {
     def toItems: Vector[Any] = if (eachBase) Vector(count, what, "each") else Vector(count, what)
   }
 
+  /** The Zerg order of things: Drones, defence, Hydralisks and larvae by turns, then Lair and Hive tech, as far as
+    * the mission allows. A number below 0 means so many at each base. Buildings use up Drones, so the Drone steps come
+    * back after them.
+    *
+    * @param can    whether something may be made at all
+    * @param levels how far an upgrade may go
+    * @param flyers whether the enemy has flyers that shoot at the ground
+    * @param wings  whether the army is to be of Mutalisks
+    */
+  def zergSteps(
+      can: UnitType => Boolean,
+      levels: UpgradeType => Int,
+      flyers: Boolean,
+      wings: Boolean = false
+  ): Vector[(Int, String)] = {
+    import UnitType._
+    import UpgradeType._
+    val hydras  = can(Zerg_Hydralisk)
+    val fighter = if (hydras) Zerg_Hydralisk else Zerg_Zergling
+    val spores  = if (flyers) -1 else 0
+
+    // An army of Mutalisks: two Extractors and the Spire come before any other fighters than Zerglings
+    def mutalisks = Vector[(Int, Any)](
+      (5, Zerg_Drone),
+      (2, Zerg_Hatchery),
+      (9, Zerg_Drone),
+      (1, Zerg_Spawning_Pool),
+      (12, Zerg_Drone),
+      (-1, Zerg_Sunken_Colony),
+      (6, Zerg_Zergling),
+      (1, Zerg_Extractor),
+      (16, Zerg_Drone),
+      (1, Zerg_Lair),
+      (20, Zerg_Drone),
+      (-2, Zerg_Sunken_Colony),
+      (2, Zerg_Extractor),
+      (1, Zerg_Spire),
+      (24, Zerg_Drone),
+      (3, Zerg_Hatchery),
+      (8, Zerg_Mutalisk),
+      (30, Zerg_Drone),
+      (1, Zerg_Flyer_Attacks),
+      (14, Zerg_Mutalisk),
+      (1, Zerg_Flyer_Carapace),
+      (3, Zerg_Extractor),
+      (22, Zerg_Mutalisk),
+      (36, Zerg_Drone),
+      (2, Zerg_Flyer_Attacks),
+      (spores, Zerg_Spore_Colony),
+      (2, Zerg_Flyer_Carapace),
+      (45, Zerg_Drone)
+    )
+
+    // One town hall gives a larva every 14 seconds, and missions start with a handful of Drones: larvae run short
+    // before minerals do
+    def ground = Vector[(Int, Any)](
+      (5, Zerg_Drone),
+      (2, Zerg_Hatchery),
+      (9, Zerg_Drone),
+      (1, Zerg_Spawning_Pool),
+      (12, Zerg_Drone),
+      (-1, Zerg_Sunken_Colony),
+      (6, Zerg_Zergling),
+      (1, Zerg_Extractor),
+      (1, Zerg_Hydralisk_Den),
+      (16, Zerg_Drone),
+      (8, fighter),
+      (3, Zerg_Hatchery),
+      (20, Zerg_Drone),
+      (-2, Zerg_Sunken_Colony),
+      (1, Muscular_Augments),
+      (16, fighter),
+      (1, Grooved_Spines),
+      (24, Zerg_Drone),
+      (2, Zerg_Extractor),
+      (1, Metabolic_Boost),
+      (1, Zerg_Evolution_Chamber),
+      (spores, Zerg_Spore_Colony),
+      (28, fighter),
+      (1, Zerg_Missile_Attacks),
+      (30, Zerg_Drone),
+      (1, Zerg_Lair),
+      (1, Pneumatized_Carapace),
+      (4, Zerg_Hatchery),
+      (1, Zerg_Carapace),
+      (40, fighter),
+      (36, Zerg_Drone),
+      (3, Zerg_Extractor),
+      (1, Zerg_Spire),
+      (8, Zerg_Mutalisk),
+      (2, Zerg_Missile_Attacks),
+      (2, Zerg_Carapace),
+      (5, Zerg_Hatchery),
+      (45, Zerg_Drone),
+      (1, Zerg_Queens_Nest),
+      (1, Zerg_Hive),
+      (3, Zerg_Missile_Attacks),
+      (3, Zerg_Carapace),
+      (1, Zerg_Ultralisk_Cavern),
+      (4, Zerg_Ultralisk),
+      (1, Anabolic_Synthesis),
+      (1, Chitinous_Plating)
+    )
+
+    // No buildings that lead only to what the mission forbids
+    def useful(building: UnitType): Boolean = building match {
+      case Zerg_Hydralisk_Den                                   => hydras
+      case Zerg_Spire                                           => can(Zerg_Mutalisk)
+      case Zerg_Queens_Nest | Zerg_Hive | Zerg_Ultralisk_Cavern => can(Zerg_Ultralisk)
+      case _                                                    => true
+    }
+
+    (if (wings) mutalisks else ground)
+      .filter(_._1 != 0)
+      .filter { case (count, what) =>
+        what match {
+          case unit: UnitType       => can(unit) && useful(unit)
+          case upgrade: UpgradeType =>
+            lazy val needed = upgrade.whatsRequired(count)
+            levels(upgrade) >= count &&
+            can(upgrade.whatUpgrades) &&
+            useful(upgrade.whatUpgrades) &&
+            (needed == UnitType.None || can(needed) && useful(needed))
+        }
+      }
+      .map { case (count, what) => (count, what.toString) }
+  }
+
+  /** The units asleep on the map, as the brief lists them: [x, y, unit type id]. */
+  private def sleepers(brief: Json): Vector[Int] = Option(brief.at("sleepers"))
+    .filter(_.isArray)
+    .map(_.asJsonList.asScala.map(_.at(2).asInteger.intValue).toVector)
+    .getOrElse(Vector.empty)
+
+  /** Whether Mutalisks do better than Hydralisks: no way on foot to any goal (gas for one Mutalisk makes four
+    * Hydralisks), or many Siege Tanks, which kill whatever walks and cannot shoot upwards.
+    */
+  private def wings(brief: Json, goals: Seq[Pixel]): Boolean = {
+    def overWater =
+      goals.nonEmpty && goals.forall(groundDistance(With.geography.home.center, _) >= TileSize * 1000)
+    def tanks = Seq(UnitType.Terran_Siege_Tank_Siege_Mode, UnitType.Terran_Siege_Tank_Tank_Mode).map(_.id)
+
+    With.self.isZerg &&
+    Campaign.canMake(Zerg.Mutalisk) &&
+    (overWater || sleepers(brief).count(tanks.contains) >= 6)
+  }
+
+  private def zerg(brief: Json, goals: Seq[Pixel]): Json = {
+    def can(unit: UnitType): Boolean = Campaign.canMake(UnitClasses.get(unit))
+
+    val flyers = sleepers(brief).exists(id =>
+      UnitType.values.find(_.id == id).exists(unit => unit.isFlyer && unit.groundWeapon.damageAmount > 0)
+    )
+    val fly   = wings(brief, goals)
+    val steps = zergSteps(can, With.game.self.getMaxUpgradeLevel(_), flyers, fly)
+
+    // [unit, most], the most wanted first
+    val army =
+      if (fly) Vector(UnitType.Zerg_Mutalisk -> 200, UnitType.Zerg_Zergling -> 12)
+      else
+        Vector(
+          UnitType.Zerg_Ultralisk -> 8,
+          UnitType.Zerg_Mutalisk  -> 12,
+          UnitType.Zerg_Hydralisk -> 200,
+          UnitType.Zerg_Zergling  -> (if (can(UnitType.Zerg_Hydralisk)) 60 else 200)
+        ).filter { case (unit, _) => can(unit) }
+
+    Json.`object`()
+      .set("probes", 45)
+      .set("expand", true)
+      .set(
+        "steps",
+        toJson(steps.map { case (count, what) => Step(Math.abs(count), what, count < 0).toItems })
+      )
+      .set("army", toJson(army.map { case (unit, most) => Vector[Any](unit.toString, most) }))
+  }
+
+  /** The Terran order of things: Marines and a Bunker, then Siege Tanks and Goliaths with Marines before them, as far
+    * as the mission allows. Without a Factory's units it stays with infantry and its upgrades. Only what the original
+    * campaign has: no Medics, Valkyries or Charon Boosters. A number below 0 means so many at each base.
+    */
+  def terranSteps(
+      can: UnitType => Boolean,
+      levels: UpgradeType => Int,
+      tech: TechType => Boolean,
+      flyers: Boolean,
+      hold: Boolean = false
+  ): Vector[(Int, String)] = {
+    import TechType.{Stim_Packs, Tank_Siege_Mode}
+    import UnitType._
+    import UpgradeType._
+    val tanks = can(Terran_Siege_Tank_Tank_Mode)
+    val gols  = can(Terran_Goliath)
+    val mech  = tanks || gols
+    val air   = can(Terran_Battlecruiser)
+    val steps = Vector[(Int, Any)](
+      (9, Terran_SCV),
+      (1, Terran_Barracks),
+      (4, Terran_Marine),
+      (-1, Terran_Bunker),
+      (14, Terran_SCV),
+      (1, Terran_Refinery),
+      (8, Terran_Marine)
+    ) ++
+      (if (mech) Vector[(Int, Any)](
+         (1, Terran_Factory),
+         (18, Terran_SCV),
+         (1, Terran_Machine_Shop),
+         (2, Terran_Siege_Tank_Tank_Mode),
+         (1, Tank_Siege_Mode),
+         (12, Terran_Marine),
+         (1, Terran_Engineering_Bay),
+         (-1, Terran_Missile_Turret),
+         (2, Terran_Factory),
+         (4, Terran_Siege_Tank_Tank_Mode),
+         (1, Terran_Academy),
+         (1, Terran_Comsat_Station),
+         (1, Terran_Armory),
+         (4, Terran_Goliath),
+         (2, Terran_Refinery),
+         (1, U_238_Shells),
+         (-2, Terran_Bunker),
+         (1, Terran_Vehicle_Weapons),
+         (2, Terran_Machine_Shop),
+         (3, Terran_Factory),
+         (8, Terran_Siege_Tank_Tank_Mode),
+         (10, Terran_Goliath),
+         (if (flyers) -3 else 0, Terran_Missile_Turret),
+         (1, Terran_Vehicle_Plating),
+         (5, Terran_Factory),
+         (1, Terran_Starport),
+         (1, Terran_Science_Facility),
+         (1, Terran_Control_Tower),
+         (1, Terran_Science_Vessel),
+         (3, Terran_Refinery),
+         (2, Terran_Vehicle_Weapons),
+         (2, Terran_Vehicle_Plating),
+         (2, Terran_Barracks)
+       )
+       else Vector[(Int, Any)](
+         (2, Terran_Barracks),
+         (18, Terran_SCV),
+         (1, Terran_Academy),
+         (1, U_238_Shells),
+         (3, Terran_Barracks),
+         (12, Terran_Marine),
+         (1, Terran_Engineering_Bay),
+         (1, Terran_Comsat_Station),
+         (-1, Terran_Missile_Turret),
+         (-2, Terran_Bunker),
+         (4, Terran_Barracks),
+         (1, Terran_Infantry_Weapons),
+         (1, Stim_Packs),
+         (24, Terran_Marine),
+         (6, Terran_Barracks),
+         (1, Terran_Infantry_Armor),
+         (if (flyers) -3 else 0, Terran_Missile_Turret),
+         (2, Terran_Infantry_Weapons),
+         (2, Terran_Infantry_Armor),
+         (8, Terran_Barracks)
+       )) ++
+      (if (hold) Vector[(Int, Any)](
+         (-4, Terran_Bunker),
+         (if (flyers) -5 else 0, Terran_Missile_Turret),
+         (-6, Terran_Bunker),
+         (if (flyers) -8 else 0, Terran_Missile_Turret)
+       )
+       else Vector.empty)
+    // No buildings that lead only to what the mission forbids
+    def useful(b: UnitType): Boolean = b match {
+      case Terran_Machine_Shop                                              => tanks
+      case Terran_Armory                                                    => mech
+      case Terran_Starport | Terran_Science_Facility | Terran_Control_Tower => can(Terran_Science_Vessel) ||
+        air
+      case Terran_Refinery => mech || can(Terran_Academy) || can(Terran_Engineering_Bay)
+      case _               => true
+    }
+    steps.filter(_._1 != 0).filter { case (n, what) =>
+      what match {
+        case u: UnitType => can(u) && useful(u)
+        case t: TechType => tech(t) && can(t.whatResearches) && useful(t.whatResearches)
+        // Without a Science Facility weapons and armour stop at the first level
+        case u: UpgradeType => levels(u) >= n && can(u.whatUpgrades) && useful(u.whatUpgrades) &&
+          (u.whatsRequired(n) == UnitType.None || can(u.whatsRequired(n)) && useful(u.whatsRequired(n)))
+      }
+    }.map(s => (s._1, s._2.toString))
+  }
+
+  private def terran(brief: Json, hold: Boolean): Json = {
+    def can(u: UnitType): Boolean = Campaign.canMake(UnitClasses.get(u))
+    val flyers = Option(brief.at("sleepers")).filter(_.isArray).exists(_.asJsonList.asScala.exists(s =>
+      UnitType.values.find(_.id == s.at(2).asInteger.intValue).exists(t =>
+        t.isFlyer && t.groundWeapon.damageAmount > 0
+      )
+    ))
+    val mech = can(UnitType.Terran_Goliath) || can(UnitType.Terran_Siege_Tank_Tank_Mode)
+    val army = Vector(
+      (UnitType.Terran_Science_Vessel, 2),
+      (UnitType.Terran_Siege_Tank_Tank_Mode, 16),
+      (UnitType.Terran_Goliath, 200),
+      (UnitType.Terran_Firebat, 8),
+      (UnitType.Terran_Marine, if (mech) 40 else 200)
+    ).filter(a => can(a._1))
+    Json.`object`()
+      .set("probes", Integer.valueOf(50))
+      .set("expand", true.asInstanceOf[AnyRef])
+      .set(
+        "steps",
+        toJson(
+          terranSteps(
+            can,
+            With.game.self.getMaxUpgradeLevel(_),
+            With.game.self.isResearchAvailable(_),
+            flyers,
+            hold
+          ).map { case (count, what) =>
+            if (count < 0) Vector[Any](-count, what, "each") else Vector[Any](count, what)
+          }
+        )
+      )
+      .set("army", toJson(army.map { case (unit, most) => Vector[Any](unit.toString, most) }))
+  }
+
   /** Cannons first, then army and tech by turns, as far as the mission and the limits allow.
     * MissionPlanner.expand decides on new bases.
     */
@@ -283,7 +624,8 @@ object AutoPlan {
       substitute.map(_.bwapiType.toString -> 200)
     ).flatten
 
-    val terranBase = With.units.ours.exists(_.unitClass.bwapiType == UnitType.Terran_Command_Center)
+    val terranBase = !With.self.isTerran &&
+      With.units.ours.exists(_.unitClass.bwapiType == UnitType.Terran_Command_Center)
     Json.`object`()
       .set("probes", 60)
       .set("scvs", if (terranBase) 32 else 0)

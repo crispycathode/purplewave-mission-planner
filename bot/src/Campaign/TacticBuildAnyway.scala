@@ -4,7 +4,7 @@ import Lifecycle.With
 import Mathematics.Maff
 import Mathematics.Points.{Tile, TileRectangle}
 import Micro.Actions.Action
-import ProxyBwapi.Races.Protoss
+import ProxyBwapi.Races.{Protoss, Zerg}
 import ProxyBwapi.UnitClasses.UnitClass
 import ProxyBwapi.UnitInfo.FriendlyUnitInfo
 import Tactic.Production.ProduceBuilding
@@ -12,8 +12,8 @@ import Tactic.Tactics.Tactic
 
 import scala.collection.mutable
 
-/** A building that should be started now, with the money in hand, and is not started for 15 seconds, is built by the
-  * simplest means: a worker, a place that the game itself calls legal, and one command.
+/** A building that should be started now, with the money in hand, and is not started for 15 seconds (colonies 4), is
+  * built by the simplest means: a worker, a place that the game itself calls legal, and one command.
   *
   * The usual way waits for ever when its worker or its place is no good. This runs after Produce, so its orders replace
   * those of the worker that failed.
@@ -42,13 +42,16 @@ class TacticBuildAnyway extends Tactic {
 
   override def units: Seq[FriendlyUnitInfo] = job.map(_.worker).toSeq
 
-  override def launch(): Unit = if (Campaign.active && With.self.isProtoss) {
+  override def launch(): Unit = if (Campaign.active && !With.self.isTerran) {
     job.foreach(now =>
       if (have(now.building) > now.count) {
         With.logger.debug(f"CAMPAIGN built anyway: ${now.building} at ${now.tile}")
         since -= now.building
         job = None
-      } else if (!now.worker.alive || With.framesSince(now.at) > 24 * 20) {
+      } else if (
+        !now.worker.alive || With.framesSince(now.at) >
+          24 * (if (With.self.isZerg && now.worker.tile.tileDistanceFast(now.tile) < 5) 8 else 20)
+      ) {
         bad(now.tile) = With.frame
         job = None
       }
@@ -57,7 +60,7 @@ class TacticBuildAnyway extends Tactic {
     val overdue = With.tactics.produce.queue.view
       .collect { case production: ProduceBuilding => production }
       .filter(production =>
-        production.trainee.isEmpty
+        (production.trainee.isEmpty || With.self.isZerg && !production.hasSpent)
           && production.expectedFrames <= 24
           && !production.buildingClass.isTownHall
           && !production.buildingClass.isGas
@@ -77,7 +80,12 @@ class TacticBuildAnyway extends Tactic {
     if (job.isEmpty && With.frame % 8 < 4)
       overdue
         .find(production =>
-          since.get(production.buildingClass).exists { case (_, frame) => With.framesSince(frame) > 24 * 15 }
+          since.get(production.buildingClass).exists { case (_, frame) =>
+            With.framesSince(frame) > 24 *
+              (if (production.buildingClass == Zerg.CreepColony) 4
+               else if (With.self.isZerg && production.desiredTile.isEmpty) 5
+               else 15)
+          }
         )
         .foreach(takeOver)
     job.foreach(now =>
@@ -88,19 +96,30 @@ class TacticBuildAnyway extends Tactic {
   private def takeOver(production: ProduceBuilding): Unit = {
     val building = production.buildingClass
     val where    = production.placementQuery.requirements.base
-    val halls    = With.geography.ourBases.filter(base =>
-      base.townHall.exists(hall => hall.complete && Protoss.Nexus(hall))
-        && (where.isEmpty || where.contains(base))
-    )
+    val halls    = With.geography.ourBases
+      .filter(base =>
+        base.townHall.exists(hall => hall.openForBusiness && hall.unitClass.isTownHall)
+          && (where.isEmpty || where.contains(base))
+      )
+      // The first of the list may be at the other end of the map
+      .sortBy(base =>
+        (
+          where.isEmpty && Economy.barren.contains(base),
+          if (With.self.isProtoss) 0.0
+          else production.builder.map(_.pixelDistanceCenter(base.heart.center)).getOrElse(0.0)
+        )
+      )
     // Near the builder, unless it has gone astray
     val from = production.builder
       .map(_.tile)
       .filter(tile => halls.exists(_.heart.tileDistanceFast(tile) < 24))
       .orElse(halls.headOption.map(_.heart))
     val worker = from.flatMap(near =>
-      production.builder.orElse(Maff.minBy(With.units.ours.filter(unit =>
-        Protoss.Probe(unit) && unit.complete && !unit.loaded
-      ))(_.pixelDistanceCenter(near.center)))
+      production.builder
+        .filter(unit => With.self.isProtoss || unit.pixelDistanceCenter(near.center) < 32 * 30)
+        .orElse(Maff.minBy(With.units.ours.filter(unit =>
+          With.self.workerClass(unit) && unit.complete && !unit.loaded
+        ))(_.pixelDistanceCenter(near.center)))
     )
     for (unit <- worker; hall <- halls.headOption.map(_.heart)) {
       val spot = place(building, hall, unit)
@@ -109,6 +128,31 @@ class TacticBuildAnyway extends Tactic {
       if (where.nonEmpty) Economy.improvised ++= spot
       spot.foreach(tile => job = Some(Job(building, tile, unit, have(building), With.frame)))
     }
+
+    // The founder of a base walks straight there: the usual careful way can leave him standing half way for minutes
+    if (With.self.isZerg) With.tactics.produce.queue.view
+      .collect {
+        case production: ProduceBuilding if production.buildingClass.isTownHall && !production.hasSpent =>
+          production
+      }
+      .foreach(production =>
+        for (
+          unit <- production.builder;
+          tile <- production.foundation.map(_.tile);
+          if unit.alive && unit.unitClass.isWorker &&
+            !unit.tile.base.exists(base =>
+              base.owner.isUs && base.townHallTile.tileDistanceFast(tile) < 24
+            ) &&
+            unit.pixelDistanceCenter(tile.center) > 32 * 3
+        ) {
+          if (With.frame % 240 < 6) With.logger.debug(
+            f"CAMPAIGN founder at ${unit.tile} for $tile, ${unit.order}, ${unit.agent.lastAction}, frames asleep ${unit.sleepUntil -
+                With.frame}"
+          )
+          unit.intend(this).setCanFight(false).setCanFlee(false)
+            .setAction(new Go(production.buildingClass, tile))
+        }
+      )
   }
 
   /** Logs what may have been wrong with the usual way, and what we do now. */
