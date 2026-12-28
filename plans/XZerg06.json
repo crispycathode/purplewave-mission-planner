@@ -1,0 +1,32 @@
+{
+  "why": "All that counts is that the 30 scientists die, and there is no clock. Of the five Hatcheries at the start four are overrun at once; the fifth stands on high ground that nobody reaches on foot. It has plenty of minerals and one slow geyser. The Missile Turrets are too many for Mutalisks or drops of Zerglings. A Guardian reaches farther than a Turret or a Bunker, so all the gas goes to fourteen Guardians with Mutalisks over them, and the minerals to Spore Colonies at home.",
+  "auto": true,
+  "army": 200,
+  "retreat": 18,
+  "conquer": [],
+  "production": {
+    "probes": 22,
+    "steps": [
+      [12, "Zerg_Drone"], [1, "Zerg_Extractor"], [16, "Zerg_Drone"], [1, "Zerg_Spore_Colony"],
+      [20, "Zerg_Drone"], [3, "Zerg_Mutalisk"], [1, "Zerg_Queens_Nest"], [2, "Zerg_Spore_Colony"],
+      [1, "Zerg_Hive"], [6, "Zerg_Mutalisk"], [3, "Zerg_Spore_Colony"], [1, "Zerg_Greater_Spire"],
+      [1, "Zerg_Flyer_Carapace"], [4, "Zerg_Spore_Colony"], [2, "Zerg_Sunken_Colony"], [10, "Zerg_Mutalisk"],
+      [4, "Zerg_Guardian"], [10, "Zerg_Mutalisk"], [8, "Zerg_Guardian"], [12, "Zerg_Mutalisk"],
+      [14, "Zerg_Guardian"], [18, "Zerg_Mutalisk"]
+    ],
+    "army": [["Zerg_Mutalisk", 24], ["Zerg_Guardian", 18]],
+    "onlyAt": [[130, 49]]
+  },
+  "siege": {
+    "guardians": 13,
+    "muster": [[124, 46]],
+    "route": [[100, 42], [76, 41], [52, 42], [38, 46]],
+    "escorts": ["Zerg_Mutalisk"],
+    "with": 14,
+    "hunt": "Terran_Civilian",
+    "sweep": [
+      [27, 52], [21, 52], [7, 50], [7, 56], [19, 62], [22, 69], [12, 77], [16, 83], [30, 83], [38, 77],
+      [47, 78], [50, 62], [36, 62], [24, 58]
+    ]
+  }
+}

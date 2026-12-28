@@ -1,0 +1,18 @@
+{
+  "why": "Two buildings of the small Terran base bring Infested Kerrigan. The Reavers and Dragoons go ahead and shoot the post at (22,79) that every way south passes; then she walks cloaked past the big base to the crystal.",
+  "auto": true,
+  "clearFirst": [[36, 24]],
+  "runners": ["Hero_Infested_Kerrigan"],
+  "route": [
+    [32, 21], [32, 25], [32, 28], [33, 32], [33, 35], [34, 39], [33, 42], [32, 46], [32, 49], [35, 52],
+    [38, 54], [38, 58], [38, 61], [37, 65], [36, 68], [34, 72], [35, 75], [35, 79], [32, 82], [28, 82],
+    [25, 79], [21, 80], [19, 84], [19, 87], [20, 91], [20, 94], [24, 94], [27, 94], [31, 94], [34, 94],
+    [38, 90], [41, 90], [45, 88], [48, 88], [52, 88], [55, 85], [59, 82], [62, 82], [66, 82], [69, 82],
+    [73, 82], [76, 83], [80, 87], [82, 90], [82, 94], [82, 97], [81, 101], [81, 104], [83, 108], [85, 110],
+    [86, 109]
+  ],
+  "touch": [[86, 109]],
+  "protect": [51],
+  "follow": true,
+  "lead": [[[32, 49], [24, 80]]]
+}

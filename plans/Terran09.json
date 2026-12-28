@@ -1,0 +1,7 @@
+{
+  "why": "Every Protoss building has to go, and no Zerg building may be lost. So the plan names the two Protoss bases, the one in the north-east first and the one in the south-east after it.",
+  "auto": true,
+  "conquer": [[117, 6], [112, 88]],
+  "army": 42,
+  "retreat": 14
+}

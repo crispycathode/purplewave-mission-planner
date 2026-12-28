@@ -1,0 +1,26 @@
+{
+  "why": "Dark Templar run for the exits one at a time, by the script's clock, as long as the Nexus they come from stands: posts of a few fighters and an Overlord hold the exits. The rest is plain play: many Drones first, two bases, all Hydralisk upgrades, then a full army, the eastern Nexus first and the western one after it. First 40 Hydralisks take the weak site at (115,94), which becomes the second base.",
+  "auto": true,
+  "posts": [[85, 113, 90, 5], [113, 24, 520, 6], [85, 113, 560, 9], [14, 16, 1040, 4]],
+  "conquer": [[115, 94]],
+  "army": 22,
+  "final": 55,
+  "retreat": 9,
+  "production": {
+    "expand": true,
+    "probes": 50,
+    "steps": [
+      [9, "Zerg_Drone"], [1, "Zerg_Spawning_Pool"], [13, "Zerg_Drone"], [1, "Zerg_Hydralisk_Den"],
+      [16, "Zerg_Drone"], [1, "Zerg_Extractor"], [8, "Zerg_Hydralisk"], [2, "Zerg_Sunken_Colony"],
+      [22, "Zerg_Drone"], [14, "Zerg_Hydralisk"], [1, "Muscular_Augments"], [1, "Grooved_Spines"],
+      [2, "Zerg_Hatchery"], [30, "Zerg_Drone"], [1, "Zerg_Evolution_Chamber"], [1, "Zerg_Missile_Attacks"],
+      [3, "Zerg_Hatchery"], [2, "Zerg_Extractor"], [24, "Zerg_Hydralisk"], [36, "Zerg_Drone"],
+      [1, "Zerg_Sunken_Colony", "each"], [1, "Zerg_Lair"], [1, "Pneumatized_Carapace"],
+      [1, "Zerg_Spore_Colony", "each"], [36, "Zerg_Hydralisk"], [45, "Zerg_Drone"], [1, "Zerg_Carapace"],
+      [2, "Zerg_Missile_Attacks"], [4, "Zerg_Hatchery"], [50, "Zerg_Hydralisk"], [2, "Zerg_Carapace"],
+      [1, "Zerg_Queens_Nest"], [1, "Zerg_Hive"], [3, "Zerg_Missile_Attacks"], [1, "Metabolic_Boost"],
+      [50, "Zerg_Drone"], [5, "Zerg_Hatchery"]
+    ],
+    "army": [["Zerg_Hydralisk", 200], ["Zerg_Zergling", 30]]
+  }
+}

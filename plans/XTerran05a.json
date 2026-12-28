@@ -1,0 +1,6 @@
+{
+  "why": "Mengsk's Command Center at (179,8) only. Its owner, player 8, is not marked as a computer player (slot type 7), so the goal names it as the enemy. The 19 Command Centers round (152,118) are decoys, removed at 2:40.",
+  "auto": true,
+  "conquer": [[179, 8]],
+  "goals": [[{"type": "destroy", "unit": 106, "players": [7], "tiles": [[179, 8]]}]]
+}

@@ -1,0 +1,13 @@
+{
+  "why": "Four Physics Labs, all close to P1's base at (103,20). The other way is six Nuclear Silos at (98-105,109-113).",
+  "auto": true,
+  "conquer": [[103, 20]],
+  "goals": [
+    [
+      {"type": "destroy", "unit": 118, "players": [0, 1], "tiles": [[113, 9]], "box": [112, 8, 114, 10]},
+      {"type": "destroy", "unit": 118, "players": [0, 1], "tiles": [[117, 7]], "box": [116, 6, 118, 8]},
+      {"type": "destroy", "unit": 118, "players": [0, 1], "tiles": [[119, 12]], "box": [118, 11, 120, 13]},
+      {"type": "destroy", "unit": 118, "players": [0, 1], "tiles": [[123, 10]], "box": [122, 9, 124, 11]}
+    ]
+  ]
+}

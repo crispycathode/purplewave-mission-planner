@@ -1,0 +1,23 @@
+{
+  "why": "There are no workers and no money. The Hunter Killers and whoever they rescue go from Hive to Hive in the order of the way, and turn back when a Hive is attacked. The visits to the Hives are not goals but stops of the whole army: as goals they would have the Hunter Killers escorted, who would then stand by while the Zerglings die. Each Hive counts one point, and with exactly seven the script gives us 21 Hydralisks and 6 Hunter Killers for the last fight.",
+  "auto": true,
+  "visit": [[67, 54, 73, 59], [66, 118, 72, 123]],
+  "goals": [
+    [
+      {
+        "type": "destroy",
+        "unit": "men",
+        "players": [4, 5],
+        "tiles": [
+          [75, 95], [77, 95], [76, 95], [78, 95], [76, 96], [78, 96], [75, 96], [77, 96], [65, 96], [58, 97],
+          [64, 97], [59, 98], [61, 102], [62, 102], [58, 103], [55, 103], [74, 104], [75, 104], [59, 104],
+          [58, 105], [94, 106], [68, 109], [47, 111], [64, 112], [72, 113], [55, 114], [74, 114], [65, 114],
+          [62, 114], [50, 115], [73, 115], [56, 116], [64, 118], [48, 119], [58, 119], [47, 120], [73, 120],
+          [65, 120], [92, 121], [59, 121], [90, 122], [92, 122], [93, 122], [66, 122], [56, 123], [67, 123],
+          [48, 123], [92, 124], [52, 125], [59, 125]
+        ],
+        "box": [40, 95, 96, 128]
+      }
+    ]
+  ]
+}

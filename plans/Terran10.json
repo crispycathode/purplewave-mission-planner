@@ -1,0 +1,34 @@
+{
+  "why": "Only the Ion Cannon at (15,4) has to go, so the bases are left alone. Twelve Battlecruisers, each with the energy for a Yamato Gun shot, fly there together and strike nothing else. They keep apart on the way, so that one EMP Shockwave does not take the energy of them all.",
+  "production": {
+    "army": [["Terran_Battlecruiser", 16], ["Terran_Marine", 60]],
+    "probes": 40,
+    "steps": [
+      [9, "Terran_SCV"], [1, "Terran_Barracks"], [1, "Terran_Refinery"], [2, "Terran_Bunker", "each"],
+      [14, "Terran_SCV"], [1, "Terran_Factory"], [18, "Terran_SCV"], [1, "Terran_Machine_Shop"],
+      [1, "Tank_Siege_Mode"], [1, "Terran_Engineering_Bay"], [2, "Terran_Missile_Turret", "each"],
+      [4, "Terran_Siege_Tank_Tank_Mode"], [24, "Terran_SCV"], [16, "Terran_Marine"], [1, "Terran_Starport"],
+      [1, "Terran_Science_Facility"], [1, "Terran_Control_Tower"], [1, "Terran_Physics_Lab"],
+      [4, "Terran_Missile_Turret", "each"], [2, "Terran_Battlecruiser"], [1, "Yamato_Gun"],
+      [4, "Terran_Bunker", "each"], [24, "Terran_Marine"], [2, "Terran_Starport"], [2, "Terran_Control_Tower"],
+      [14, "Terran_Supply_Depot"], [10, "Terran_Battlecruiser"]
+    ]
+  },
+  "orders": [
+    {
+      "who": ["Terran_Battlecruiser"],
+      "muster": [[104, 111]],
+      "wave": 12,
+      "energy": 150,
+      "spread": 3,
+      "together": 7,
+      "abreast": 4,
+      "route": [
+        [98, 102], [92, 96], [86, 90], [81, 84], [75, 78], [69, 72], [63, 66], [57, 60], [57, 52], [57, 44],
+        [57, 36], [57, 28], [57, 20], [54, 13]
+      ],
+      "approach": [[48, 6], [42, 2], [36, 1], [30, 1], [24, 1]],
+      "target": "Special_Ion_Cannon"
+    }
+  ]
+}

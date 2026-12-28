@@ -1,0 +1,34 @@
+{
+  "why": "The mission gives one SCV and lays the Psi Emitter beside it at (45,109). Wild zerg who come near the Emitter become ours, so the SCV picks it up and carries it past those close by: the two Drones at (36,108) first, then the Zerglings and the Hunter Killers. With the Drones the mission pays us, and they build the first Hatchery at the minerals of (53,108). The Devouring Ones at (3,102) are left alone, because they stand behind a Bunker at (10,105) that would kill the SCV. One base is enough: the Psi Disrupter at (92,11) has 2,000 health and little that shoots up beside it, so 24 Mutalisks fly up the gap between the Missile Turrets at x 96 and kill it alone. The army stays at home.",
+  "auto": true,
+  "runners": ["Terran_SCV"],
+  "route": [
+    [45, 109], [42, 112], [36, 108], [34, 116], [28, 119], [25, 119], [28, 119], [34, 117], [40, 113],
+    [43, 118], [46, 119], [48, 115], [51, 113], [54, 115]
+  ],
+  "touch": [[45, 109]],
+  "rest": [],
+  "production": {
+    "probes": 26,
+    "steps": [
+      [4, "Zerg_Drone"], [1, "Zerg_Overlord"], [9, "Zerg_Drone"], [1, "Zerg_Spawning_Pool"],
+      [12, "Zerg_Drone"], [1, "Zerg_Extractor"], [6, "Zerg_Zergling"], [16, "Zerg_Drone"], [1, "Zerg_Lair"],
+      [2, "Zerg_Hatchery"], [2, "Zerg_Sunken_Colony"], [20, "Zerg_Drone"], [1, "Zerg_Spire"],
+      [24, "Zerg_Drone"], [24, "Zerg_Mutalisk"], [4, "Zerg_Sunken_Colony"], [40, "Zerg_Mutalisk"]
+    ],
+    "army": [["Zerg_Mutalisk", 60], ["Zerg_Zergling", 30]]
+  },
+  "orders": [
+    {
+      "who": ["Zerg_Mutalisk"],
+      "wave": 24,
+      "muster": [[50, 106]],
+      "route": [[62, 108], [80, 104], [97, 96], [97, 60], [96, 30]],
+      "target": "Special_Psi_Disrupter",
+      "approach": [[95, 19]]
+    }
+  ],
+  "army": 60,
+  "retreat": 10,
+  "first": [52, 110]
+}

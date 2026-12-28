@@ -1,0 +1,44 @@
+{
+  "why": "Only the Command Center has to go, 1500 health. The ledge north of it, about [18,5], is within Siege range, and the way there round the north edge of the map passes one Bunker. So the army collects at Duran's base until 46 units, 11 of them Siege Tanks, stand there and Siege Mode is known, runs past the Bunker, digs in on the ledge, and lets two Comsat Stations show the Tanks their target, which nobody on the ledge sees. A smaller force would die before the building falls. Seven Marines stay at the first base, for without them raiders stop the mining there.",
+  "auto": true,
+  "fetchAt": 3,
+  "army": 80,
+  "retreat": 12,
+  "conquer": [[80, 9], [44, 14], [31, 18]],
+  "production": {
+    "probes": 26,
+    "expand": true,
+    "army": [["Terran_Siege_Tank_Tank_Mode", 16], ["Terran_Marine", 80]],
+    "steps": [
+      [12, "Terran_SCV"], [1, "Terran_Refinery"], [9, "Terran_Marine"], [16, "Terran_SCV"],
+      [1, "Tank_Siege_Mode"], [20, "Terran_SCV"], [3, "Terran_Siege_Tank_Tank_Mode"], [16, "Terran_Marine"],
+      [1, "Terran_Academy"], [1, "Terran_Comsat_Station"], [2, "Terran_Factory"], [2, "Terran_Machine_Shop"],
+      [24, "Terran_SCV"], [6, "Terran_Siege_Tank_Tank_Mode"], [16, "Terran_Marine"],
+      [2, "Terran_Comsat_Station"], [11, "Terran_Siege_Tank_Tank_Mode"], [3, "Terran_Barracks"],
+      [44, "Terran_Marine"], [28, "Terran_SCV"], [14, "Terran_Siege_Tank_Tank_Mode"], [50, "Terran_Marine"],
+      [1, "Terran_Refinery"], [18, "Terran_SCV"], [4, "Terran_Siege_Tank_Tank_Mode"], [1, "Tank_Siege_Mode"],
+      [26, "Terran_SCV"], [2, "Terran_Factory"], [2, "Terran_Machine_Shop"], [1, "Terran_Academy"],
+      [32, "Terran_SCV"], [8, "Terran_Siege_Tank_Tank_Mode"], [3, "Terran_Factory"]
+    ]
+  },
+  "orders": [
+    {
+      "who": ["Terran_Siege_Tank_Tank_Mode", "Terran_Siege_Tank_Siege_Mode", "Terran_Marine"],
+      "start": 0,
+      "muster": [[80, 48]],
+      "wave": 46,
+      "reach": 224,
+      "route": [[86, 28], [76, 18], [55, 11]],
+      "together": 0,
+      "target": "Terran_Command_Center",
+      "approach": [[44, 7], [31, 4], [23, 4], [13, 6]],
+      "patience": 12,
+      "armed": true,
+      "snipe": true,
+      "tanks": 11,
+      "spare": [7, 1000],
+      "past": 3,
+      "dig": [[16, 6], [14, 6], [18, 6], [12, 6], [20, 5], [17, 4], [14, 4], [11, 5], [19, 3]]
+    }
+  ]
+}

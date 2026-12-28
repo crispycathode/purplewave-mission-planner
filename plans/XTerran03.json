@@ -1,0 +1,27 @@
+{
+  "why": "All four Hives first, then Duran to the beacon. The brief read from the triggers misses the Hives, so the goals are given here. Play it with play.py --speed 42: at the usual 12 the script hands the base over 2400 frames late. The Hive at [8,71] stands on high ground without a way up: sieged Tanks below its south edge reach it.",
+  "auto": true,
+  "conquer": [[78, 100], [17, 24], [85, 14]],
+  "protect": [99],
+  "goals": [
+    [
+      {
+        "type": "destroy",
+        "unit": 133,
+        "players": [0, 3, 4, 5],
+        "tiles": [[85, 14], [17, 23], [8, 71], [78, 100]],
+        "stage": 1
+      },
+      {"type": "bring", "unit": 99, "n": 1, "box": [41, 7, 44, 9], "from": [43, 105], "stage": 2}
+    ]
+  ],
+  "bombard": {
+    "from": [[8, 81], [10, 82], [12, 82], [14, 81], [6, 82], [9, 84], [12, 84], [15, 83]],
+    "target": [8, 71],
+    "tanks": 8,
+    "guards": 8,
+    "eye": [9, 81],
+    "start": 26000
+  },
+  "army": 60
+}

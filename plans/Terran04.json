@@ -1,0 +1,14 @@
+{
+  "why": "Only Raynor has to reach the last beacon at (76,62), by way of the teleporter at (30,5), so he goes ahead and the others follow. The victory comes a few seconds after he steps on that beacon, so there he kills whoever stands about him, to live until then.",
+  "runners": ["Hero_Jim_Raynor_Marine"],
+  "follow": true,
+  "touch": [[30, 5], [76, 62]],
+  "fight": [[75, 61]],
+  "route": [
+    [112, 119], [106, 116], [100, 116], [94, 112], [88, 106], [82, 100], [76, 94], [71, 91], [67, 88],
+    [61, 87], [55, 86], [49, 86], [43, 83], [37, 79], [31, 73], [25, 67], [29, 63], [35, 60], [41, 56],
+    [47, 53], [53, 47], [55, 41], [52, 35], [57, 30], [63, 24], [69, 19], [63, 16], [57, 13], [51, 13],
+    [48, 17], [42, 17], [39, 11], [33, 9], [30, 5], [98, 11], [98, 17], [99, 22], [105, 27], [111, 33],
+    [109, 38], [103, 41], [97, 44], [91, 50], [88, 56], [83, 62], [76, 62], [75, 61]
+  ]
+}

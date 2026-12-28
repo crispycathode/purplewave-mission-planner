@@ -1,0 +1,9 @@
+{
+  "why": "The mission is won as soon as the Psi Emitter lies on the beacon at (115,51), and nothing has to be destroyed. So the SCV sets out with it at once instead of waiting for an army, along this route.",
+  "auto": true,
+  "escortAtOnce": true,
+  "carryRoute": [
+    [39, 29], [45, 28], [51, 27], [57, 28], [63, 30], [69, 30], [75, 30], [81, 30], [87, 35], [93, 41],
+    [99, 46], [105, 45]
+  ]
+}

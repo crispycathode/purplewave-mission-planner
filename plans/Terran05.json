@@ -1,0 +1,42 @@
+{
+  "why": "Kerrigan waits at (5,39) and is fetched first. She then goes to the Antigan Command Center, which gives us a base. To win, every Confederate building has to go: the Bunkers and Turrets near the base first, and then, once the army is large, Dropships full of Vultures take the bases in the south and the scattered buildings one after another.",
+  "auto": true,
+  "visit": [[3, 37, 5, 39]],
+  "runners": ["Hero_Sarah_Kerrigan"],
+  "route": [
+    [5, 43], [9, 48], [14, 50], [19, 51], [24, 51], [29, 52], [34, 52], [38, 47], [42, 42], [42, 37], [42, 32],
+    [47, 30], [52, 27], [57, 27], [62, 28], [67, 28], [72, 28], [77, 27], [80, 25], [86, 19], [87, 17]
+  ],
+  "conquer": [[81, 29], [72, 25], [23, 58]],
+  "army": 24,
+  "retreat": 9,
+  "drop": {
+    "units": ["Terran_Vulture"],
+    "zone": [44, 83, 52, 88],
+    "beach": 40,
+    "after": 45,
+    "decoys": 7,
+    "target": [28, 84],
+    "then": [
+      [33, 91], [27, 80], [20, 87], [8, 86], [12, 80], [6, 91], [26, 93], [65, 93], [86, 81], [12, 77],
+      [4, 77], [19, 79], [15, 82], [9, 82], [33, 84], [1, 88], [2, 90], [3, 92], [29, 93], [23, 93], [8, 93],
+      [11, 93]
+    ]
+  },
+  "production": {
+    "army": [["Terran_Firebat", 8], ["Terran_Marine", 118]],
+    "expand": true,
+    "probes": 46,
+    "steps": [
+      [9, "Terran_SCV"], [1, "Terran_Barracks"], [4, "Terran_Marine"], [1, "Terran_Bunker", "each"],
+      [14, "Terran_SCV"], [1, "Terran_Refinery"], [8, "Terran_Marine"], [2, "Terran_Barracks"],
+      [18, "Terran_SCV"], [1, "Terran_Academy"], [1, "U_238_Shells"], [3, "Terran_Barracks"],
+      [12, "Terran_Marine"], [1, "Terran_Engineering_Bay"], [1, "Terran_Comsat_Station"],
+      [1, "Terran_Missile_Turret", "each"], [2, "Terran_Bunker", "each"], [4, "Terran_Barracks"],
+      [1, "Terran_Infantry_Weapons"], [1, "Stim_Packs"], [24, "Terran_Marine"], [6, "Terran_Barracks"],
+      [1, "Terran_Factory"], [1, "Terran_Starport"], [1, "Terran_Control_Tower"], [2, "Terran_Dropship"],
+      [2, "Terran_Starport"], [48, "Terran_Marine"], [2, "Terran_Control_Tower"], [8, "Terran_Dropship"],
+      [1, "Terran_Infantry_Armor"], [3, "Terran_Missile_Turret", "each"], [8, "Terran_Barracks"]
+    ]
+  }
+}

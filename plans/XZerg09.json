@@ -1,0 +1,33 @@
+{
+  "why": "Thirty minutes for the whole Protoss base, whose only way up on foot is at (118,72); seven buildings on the plateau in the west cannot be reached on foot at all. The small Terran camp at (9,84) has minerals and a geyser: the units given at the start take it at once, and it becomes the second base. Reavers behind the ramp shred Hydralisks and Zerglings, and only Guardians reach them unharmed. So Guardians gather at the second base, out of sight of the Scouts, and go all together with Hydralisks under them and the Zerglings behind.",
+  "auto": true,
+  "conquer": [[9, 84]],
+  "army": 12,
+  "retreat": 6,
+  "production": {
+    "expand": true,
+    "probes": 50,
+    "steps": [
+      [16, "Zerg_Drone"], [10, "Zerg_Hydralisk"], [24, "Zerg_Drone"], [2, "Zerg_Hatchery"],
+      [1, "Muscular_Augments"], [34, "Zerg_Drone"], [2, "Zerg_Extractor"], [3, "Zerg_Hatchery"],
+      [1, "Pneumatized_Carapace"], [16, "Zerg_Hydralisk"], [4, "Zerg_Hatchery"], [44, "Zerg_Drone"],
+      [1, "Metabolic_Boost"], [4, "Zerg_Mutalisk"], [1, "Grooved_Spines"], [6, "Zerg_Guardian"],
+      [24, "Zerg_Hydralisk"], [40, "Zerg_Zergling"], [4, "Zerg_Mutalisk"], [10, "Zerg_Guardian"],
+      [48, "Zerg_Drone"], [32, "Zerg_Hydralisk"], [4, "Zerg_Mutalisk"], [14, "Zerg_Guardian"],
+      [80, "Zerg_Zergling"], [40, "Zerg_Hydralisk"], [1, "Zerg_Missile_Attacks"], [1, "Zerg_Carapace"],
+      [1, "Adrenal_Glands"], [2, "Zerg_Missile_Attacks"]
+    ],
+    "army": [["Zerg_Guardian", 16], ["Zerg_Mutalisk", 4], ["Zerg_Hydralisk", 60], ["Zerg_Zergling", 120]]
+  },
+  "final": 62,
+  "lateAt": 0.68,
+  "siege": {
+    "guardians": 12,
+    "muster": [[32, 72]],
+    "route": [[46, 74], [86, 79], [112, 82], [119, 75], [117, 67]],
+    "escorts": ["Zerg_Hydralisk", "Zerg_Mutalisk"],
+    "with": 30,
+    "leave": 17800,
+    "once": true
+  }
+}

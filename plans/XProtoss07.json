@@ -1,0 +1,12 @@
+{
+  "why": "Kill the real Aldaris: unit type Tassadar of P8 at (39,5), on a ledge no path leads to. Four Dark Templar fly straight there while everybody else holds the base.",
+  "auto": true,
+  "drop": {
+    "units": ["Protoss_Dark_Templar"],
+    "zone": [35, 3, 46, 9],
+    "target": [39, 5],
+    "decoys": 3,
+    "gather": [48, 50],
+    "speed": true
+  }
+}

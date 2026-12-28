@@ -1,0 +1,35 @@
+{
+  "why": "One Medic on each of the four beacons round the Overmind; each is used up. A fleet of Dropships sets them down there.",
+  "auto": true,
+  "army": 300,
+  "conquer": [],
+  "goals": [[{"type": "destroy", "unit": 151, "players": [4], "tiles": []}]],
+  "flight": {
+    "who": ["Terran_Medic"],
+    "ships": 16,
+    "seats": 2,
+    "route": [
+      [42, 156], [39, 152], [39, 146], [37, 140], [36, 134], [36, 128], [36, 122], [36, 116], [31, 110],
+      [26, 104], [24, 98], [24, 86], [24, 74], [24, 62], [24, 50], [23, 38], [23, 26], [23, 20], [27, 14],
+      [33, 8], [45, 8], [57, 8], [69, 8], [81, 8], [93, 7], [98, 13], [98, 19], [97, 25], [97, 31], [100, 37],
+      [106, 42], [110, 48], [113, 54], [118, 56]
+    ],
+    "spots": [[130, 60], [121, 60], [130, 53], [121, 53]],
+    "gather": [[69, 8]]
+  },
+  "production": {
+    "probes": 50,
+    "army": [["Terran_Dropship", 16], ["Terran_Medic", 40], ["Terran_Siege_Tank_Tank_Mode", 6], ["Terran_Marine", 60]],
+    "steps": [
+      [9, "Terran_SCV"], [1, "Terran_Barracks"], [1, "Terran_Refinery"], [14, "Terran_SCV"],
+      [1, "Terran_Factory"], [18, "Terran_SCV"], [1, "Terran_Academy"], [1, "Terran_Starport"],
+      [1, "Terran_Machine_Shop"], [2, "Terran_Bunker", "each"], [1, "Terran_Control_Tower"],
+      [22, "Terran_SCV"], [2, "Terran_Siege_Tank_Tank_Mode"], [2, "Terran_Dropship"], [16, "Terran_Marine"],
+      [1, "Tank_Siege_Mode"], [2, "Terran_Starport"], [8, "Terran_Medic"], [4, "Terran_Dropship"],
+      [2, "Terran_Control_Tower"], [6, "Terran_Dropship"], [12, "Terran_Medic"], [2, "Terran_Refinery"],
+      [4, "Terran_Siege_Tank_Tank_Mode"], [3, "Terran_Barracks"], [3, "Terran_Missile_Turret", "each"],
+      [8, "Terran_Dropship"], [20, "Terran_Medic"], [10, "Terran_Dropship"], [3, "Terran_Starport"],
+      [3, "Terran_Control_Tower"], [32, "Terran_Medic"], [16, "Terran_Dropship"]
+    ]
+  }
+}

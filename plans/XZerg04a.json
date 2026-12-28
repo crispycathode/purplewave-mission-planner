@@ -1,0 +1,26 @@
+{
+  "why": "Three full bases have to go, and we begin with 10,000 minerals, four Hatcheries, no Extractor and a single geyser. Minerals without gas are Zerglings: so a first army of Hydralisks, many Zerglings and the two Ultralisks takes the small Terran post at (163,16) early, whose site has ten mineral fields and a geyser. From there it is all upgrades and a full army, that takes the rest one base at a time.",
+  "auto": true,
+  "conquer": [[163, 16]],
+  "army": 40,
+  "retreat": 14,
+  "production": {
+    "expand": true,
+    "probes": 60,
+    "steps": [
+      [2, "Zerg_Extractor"], [1, "Zerg_Hydralisk_Den"], [2, "Zerg_Sunken_Colony"], [18, "Zerg_Drone"],
+      [8, "Zerg_Hydralisk"], [1, "Metabolic_Boost"], [40, "Zerg_Zergling"], [28, "Zerg_Drone"],
+      [1, "Muscular_Augments"], [16, "Zerg_Hydralisk"], [1, "Grooved_Spines"], [1, "Zerg_Missile_Attacks"],
+      [40, "Zerg_Drone"], [1, "Zerg_Sunken_Colony", "each"], [2, "Zerg_Evolution_Chamber"],
+      [3, "Zerg_Extractor"], [1, "Zerg_Carapace"], [30, "Zerg_Hydralisk"], [5, "Zerg_Hatchery"],
+      [50, "Zerg_Drone"], [1, "Zerg_Lair"], [1, "Pneumatized_Carapace"], [1, "Zerg_Spore_Colony", "each"],
+      [2, "Zerg_Missile_Attacks"], [2, "Zerg_Carapace"], [50, "Zerg_Hydralisk"], [7, "Zerg_Hatchery"],
+      [60, "Zerg_Drone"], [1, "Zerg_Queens_Nest"], [1, "Zerg_Hive"], [1, "Zerg_Ultralisk_Cavern"],
+      [3, "Zerg_Missile_Attacks"], [3, "Zerg_Carapace"], [60, "Zerg_Hydralisk"], [6, "Zerg_Ultralisk"],
+      [1, "Anabolic_Synthesis"], [1, "Chitinous_Plating"], [1, "Adrenal_Glands"]
+    ],
+    "army": [["Zerg_Ultralisk", 10], ["Zerg_Hydralisk", 200], ["Zerg_Zergling", 60]]
+  },
+  "final": 85,
+  "clearSites": true
+}

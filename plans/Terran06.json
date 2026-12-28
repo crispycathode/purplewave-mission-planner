@@ -1,0 +1,24 @@
+{
+  "why": "The mission only asks for Raynor and two Dropships beside the Norad II at (71,70), so the army stays at home and no Zerg base is attacked. Four Dropships fly round by the west and north with him aboard one of them. The empty ones fly ahead to draw the fire of the Spore Colonies.",
+  "army": 200,
+  "production": {
+    "army": [["Terran_Goliath", 12], ["Terran_Marine", 40]],
+    "probes": 30,
+    "steps": [
+      [8, "Terran_SCV"], [1, "Terran_Barracks"], [1, "Terran_Refinery"], [4, "Terran_Marine"],
+      [2, "Terran_Bunker", "each"], [14, "Terran_SCV"], [8, "Terran_Marine"], [1, "Terran_Factory"],
+      [18, "Terran_SCV"], [1, "Terran_Starport"], [1, "Terran_Engineering_Bay"],
+      [2, "Terran_Missile_Turret", "each"], [1, "Terran_Control_Tower"], [2, "Terran_Dropship"],
+      [3, "Terran_Bunker", "each"], [4, "Terran_Dropship"], [5, "Terran_Dropship"]
+    ]
+  },
+  "flight": {
+    "who": ["Hero_Jim_Raynor_Vulture"],
+    "ships": 4,
+    "route": [
+      [8, 66], [7, 60], [5, 54], [3, 48], [3, 42], [9, 37], [15, 35], [21, 29], [27, 26], [33, 23], [39, 22],
+      [44, 25], [50, 29], [56, 32], [62, 32], [68, 32], [74, 37], [80, 43], [86, 49], [91, 55], [93, 61],
+      [92, 67], [86, 71], [81, 70], [75, 67], [72, 71]
+    ]
+  }
+}

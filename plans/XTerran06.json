@@ -1,0 +1,31 @@
+{
+  "why": "Raynor's Command Center at (106,6), owner P8 (slot type 7). By land the whole Protoss army stands before it; by air, up the right edge, there are four Missile Turrets. Sixty Marines are set down east of it (one geyser does not pay for enough Tanks). A Dropship scene of over a minute follows by itself.",
+  "auto": true,
+  "goals": [[{"type": "destroy", "unit": 106, "players": [7], "tiles": [[106, 6]]}]],
+  "drop": {
+    "units": ["Terran_Marine"],
+    "zone": [116, 4, 121, 8],
+    "target": [106, 6],
+    "rush": true,
+    "count": 56,
+    "decoys": 7,
+    "after": 1,
+    "vanguard": ["Terran_Valkyrie"],
+    "route": [
+      [37, 92], [43, 104], [67, 104], [79, 97], [97, 79], [115, 63], [118, 57], [118, 45], [124, 39],
+      [127, 33], [127, 15], [125, 9], [119, 6]
+    ],
+    "reserve": ["Terran_Siege_Tank_Tank_Mode", "Terran_Siege_Tank_Siege_Mode"]
+  },
+  "production": {
+    "army": [["Terran_Marine", 90], ["Terran_Siege_Tank_Tank_Mode", 6]],
+    "expand": false,
+    "probes": 26,
+    "steps": [
+      [14, "Terran_SCV"], [1, "Terran_Refinery"], [8, "Terran_Marine"], [1, "Terran_Control_Tower"],
+      [18, "Terran_SCV"], [1, "Terran_Bunker", "each"], [2, "Terran_Barracks"], [3, "Terran_Dropship"],
+      [24, "Terran_SCV"], [4, "Terran_Barracks"], [1, "Terran_Academy"], [5, "Terran_Dropship"],
+      [30, "Terran_Marine"], [1, "U_238_Shells"], [1, "Terran_Missile_Turret", "each"], [8, "Terran_Dropship"]
+    ]
+  }
+}

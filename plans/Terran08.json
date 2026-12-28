@@ -1,0 +1,7 @@
+{
+  "why": "Every building of both Confederate bases has to go. The army takes the western one, at (43,66), first, and the bot works out the rest.",
+  "auto": true,
+  "conquer": [[43, 66]],
+  "army": 32,
+  "retreat": 13
+}

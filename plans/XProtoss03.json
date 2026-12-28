@@ -1,0 +1,59 @@
+{
+  "why": "Each Cerebrate stays dead only if a Dark Templar of ours is in its 7x6 box when it dies. Hold our base with Cannons and Dragoons, take the second base in the north west, which can be reached on foot, then land a large army in several loads on the south western corner of the Zerg island, where no Spore Colony reaches, and walk over them from there. Dark Templar go with it and cut down each Cerebrate. Kerrigan's scene plays by itself.",
+  "auto": true,
+  "goals": [
+    [
+      {
+        "type": "destroy",
+        "unit": 151,
+        "players": [3],
+        "tiles": [[13, 70]],
+        "box": [10, 67, 17, 73],
+        "witness": 61
+      },
+      {
+        "type": "destroy",
+        "unit": 151,
+        "players": [4],
+        "tiles": [[26, 73]],
+        "box": [23, 70, 30, 76],
+        "witness": 61
+      }
+    ]
+  ],
+  "drop": {
+    "units": ["Protoss_Dark_Templar"],
+    "count": 8,
+    "zone": [8, 86, 12, 89],
+    "target": [13, 70],
+    "then": [[26, 73]],
+    "decoys": 9,
+    "gather": [56, 83],
+    "route": [
+      [78, 53], [73, 58], [73, 63], [71, 68], [66, 73], [61, 78], [56, 83], [51, 88], [46, 91], [41, 91],
+      [36, 93], [31, 94], [26, 94], [21, 94], [16, 94], [13, 91], [11, 89], [10, 88]
+    ],
+    "after": 42,
+    "beach": 30
+  },
+  "conquer": [[23, 19]],
+  "army": 11,
+  "retreat": 4,
+  "waitAtHome": true,
+  "production": {
+    "probes": 46,
+    "expand": true,
+    "steps": [
+      [1, "Protoss_Assimilator"], [2, "Protoss_Gateway"], [1, "Protoss_Cybernetics_Core"],
+      [6, "Protoss_Dark_Templar"], [1, "Protoss_Forge"], [2, "Protoss_Photon_Cannon"], [6, "Protoss_Dragoon"],
+      [3, "Protoss_Gateway"], [2, "Protoss_Nexus"], [4, "Protoss_Photon_Cannon"], [8, "Protoss_Dark_Templar"],
+      [1, "Singularity_Charge"], [2, "Protoss_Assimilator"], [10, "Protoss_Dragoon"],
+      [3, "Protoss_Photon_Cannon", "each"], [1, "Protoss_Ground_Weapons"], [5, "Protoss_Gateway"],
+      [14, "Protoss_Dark_Templar"], [1, "Protoss_Robotics_Facility"], [1, "Protoss_Shuttle"],
+      [8, "Protoss_Gateway"], [16, "Protoss_Dragoon"], [22, "Protoss_Dark_Templar"], [3, "Protoss_Shuttle"],
+      [2, "Protoss_Ground_Weapons"], [10, "Protoss_Gateway"]
+    ],
+    "army": [["Protoss_Dark_Templar", 22], ["Protoss_Dragoon", 34], "Protoss_Zealot"]
+  },
+  "settle": true
+}

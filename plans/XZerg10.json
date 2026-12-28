@@ -1,0 +1,24 @@
+{
+  "why": "The enemy has too many Turrets, Bunkers and Marines for Mutalisks alone. The home base has 31,000 minerals and nobody comes early, so: many Drones, all upgrades, then a full army of Hydralisks with Zerglings and Ultralisks, one enemy at a time, the red Terran first.",
+  "auto": true,
+  "conquer": [[31, 135], [19, 132], [30, 85], [14, 79]],
+  "army": 62,
+  "retreat": 22,
+  "production": {
+    "expand": true,
+    "probes": 60,
+    "steps": [
+      [12, "Zerg_Drone"], [2, "Zerg_Extractor"], [8, "Zerg_Hydralisk"], [20, "Zerg_Drone"],
+      [3, "Zerg_Hatchery"], [1, "Muscular_Augments"], [1, "Grooved_Spines"], [30, "Zerg_Drone"],
+      [1, "Zerg_Sunken_Colony", "each"], [1, "Zerg_Missile_Attacks"], [16, "Zerg_Hydralisk"],
+      [2, "Zerg_Evolution_Chamber"], [3, "Zerg_Extractor"], [40, "Zerg_Drone"], [4, "Zerg_Hatchery"],
+      [1, "Zerg_Carapace"], [1, "Pneumatized_Carapace"], [1, "Zerg_Spore_Colony", "each"],
+      [30, "Zerg_Hydralisk"], [50, "Zerg_Drone"], [2, "Zerg_Missile_Attacks"], [2, "Zerg_Carapace"],
+      [5, "Zerg_Hatchery"], [1, "Metabolic_Boost"], [50, "Zerg_Hydralisk"], [6, "Zerg_Hatchery"],
+      [60, "Zerg_Drone"], [3, "Zerg_Missile_Attacks"], [3, "Zerg_Carapace"], [1, "Adrenal_Glands"],
+      [70, "Zerg_Hydralisk"], [1, "Zerg_Spire"], [1, "Zerg_Ultralisk_Cavern"], [4, "Zerg_Ultralisk"],
+      [1, "Anabolic_Synthesis"], [1, "Chitinous_Plating"]
+    ],
+    "army": [["Zerg_Ultralisk", 8], ["Zerg_Mutalisk", 6], ["Zerg_Hydralisk", 200], ["Zerg_Zergling", 60]]
+  }
+}

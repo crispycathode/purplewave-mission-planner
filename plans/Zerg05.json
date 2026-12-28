@@ -1,0 +1,20 @@
+{
+  "why": "Kerrigan walks alone, cloaked from the first enemy on: no Marine, Ghost, Firebat or Goliath can see her, and there is no detector. The console at (69,74) opens the locked door at (49,110), the teleporter at (21,114) sets her down at (24,49), and the computer room is close by. The Zerglings stay at home. Eleven Marines and three missile traps fill the corridor at (80,117), and thirteen more with two traps the way to the console, and nobody gets through a crowd: she refills her energy at (91,107) first, kills the traps and the Marines, who cannot see her. Five Ghosts and two more traps guard the last room at (20,71) in the same way. She rests again after each fight until she is well.",
+  "runners": ["Hero_Infested_Kerrigan"],
+  "touch": [[69, 74], [21, 114]],
+  "route": [
+    [106, 7], [102, 10], [101, 15], [96, 20], [91, 21], [86, 24], [81, 24], [79, 21], [74, 21], [69, 19],
+    [65, 16], [60, 16], [55, 16], [50, 13], [45, 11], [40, 12], [35, 12], [30, 17], [26, 22], [26, 27],
+    [31, 31], [36, 33], [41, 36], [46, 38], [51, 40], [56, 44], [61, 44], [66, 44], [68, 49], [73, 52],
+    [78, 55], [83, 56], [88, 58], [93, 60], [98, 64], [103, 67], [108, 69], [110, 74], [105, 78], [101, 78],
+    [98, 77], [93, 77], [88, 77], [83, 81], [78, 86], [76, 91], [80, 96], [81, 101], [86, 104], [91, 107],
+    [96, 112], [101, 117], [97, 120], [90, 119], [82, 117], [77, 118], [72, 116], [67, 113], [62, 111],
+    [57, 109], [54, 112], [49, 108], [48, 103], [48, 98], [47, 93], [48, 88], [52, 83], [51, 78], [52, 73],
+    [57, 71], [62, 71], [69, 74], [64, 72], [59, 71], [54, 72], [50, 76], [53, 81], [51, 86], [46, 91],
+    [49, 96], [48, 101], [48, 106], [50, 111], [47, 113], [42, 116], [40, 115], [40, 111], [35, 108],
+    [30, 108], [21, 114], [24, 49], [19, 49], [14, 48], [9, 49], [11, 51], [16, 53], [21, 58], [26, 63],
+    [28, 68], [23, 72], [18, 75], [16, 71], [9, 66]
+  ],
+  "rest": [[91, 107], [57, 109], [62, 71], [16, 53]],
+  "fight": [[82, 117], [52, 73], [57, 71], [62, 71], [23, 72], [18, 75], [16, 71]]
+}

@@ -1,0 +1,18 @@
+{
+  "why": "One Probe at the crystal is enough. No gas at our base, so slow Shuttles: eight with Zealots go ahead of it, past a Scourge, two Spore Colonies and a few Hydralisks.",
+  "auto": true,
+  "goals": [[{"type": "bring", "unit": 64, "n": 1, "box": [115, 107, 118, 109]}]],
+  "drop": {
+    "units": ["Protoss_Probe"],
+    "most": 1,
+    "zone": [114, 106, 120, 111],
+    "target": [116, 108],
+    "decoys": 8,
+    "gather": [88, 29],
+    "route": [
+      [81, 9], [86, 14], [86, 19], [87, 24], [88, 29], [93, 34], [96, 39], [96, 44], [94, 49], [92, 54],
+      [94, 59], [94, 64], [90, 69], [88, 74], [88, 79], [91, 84], [92, 89], [92, 94], [92, 99], [97, 104],
+      [102, 104], [107, 105], [112, 106], [116, 108]
+    ]
+  }
+}

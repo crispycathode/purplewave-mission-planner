@@ -1,0 +1,47 @@
+{
+  "why": "The Overmind at (178,17) comes back to life unless a Dark Templar of ours stands beside it when it dies. Guardians and Mutalisks that fly far round the south and stop for nobody come to the hill from the south-east, but would die there if they set about clearing it first. So an Overlord with two Dark Templar flies among them, and at the hill the Guardians shoot at the Overmind alone: eighteen need some 200 frames for it. Nobody leaves home before. The Guardians alone are too slow for that. So the Mutalisks strike as well, and the Dark Templar go in when it is below 1,700. The mission looks only about once a second whether a Dark Templar stands there, and one alone may be dead by then. So four go, one after another out of the same Overlord, and one stays at home.",
+  "auto": true,
+  "goals": [
+    [
+      {"type": "destroy", "unit": 148, "players": [4], "tiles": [[178, 17]], "box": [174, 14, 183, 21]},
+      {"type": "bring", "unit": 61, "n": 1, "box": [174, 14, 183, 21]}
+    ]
+  ],
+  "army": 200,
+  "retreat": 12,
+  "final": 200,
+  "conquer": [],
+  "protect": [61],
+  "production": {
+    "expand": false,
+    "probes": 38,
+    "others": [[5, "Protoss_Dark_Templar"]],
+    "steps": [
+      [3, "Zerg_Sunken_Colony"], [16, "Zerg_Drone"], [8, "Zerg_Hydralisk"], [24, "Zerg_Drone"],
+      [2, "Zerg_Extractor"], [1, "Zerg_Spire"], [2, "Zerg_Hatchery"], [30, "Zerg_Drone"],
+      [4, "Zerg_Sunken_Colony"], [3, "Zerg_Extractor"], [1, "Zerg_Lair"], [1, "Ventral_Sacs"],
+      [1, "Zerg_Queens_Nest"], [8, "Zerg_Mutalisk"], [36, "Zerg_Drone"], [1, "Zerg_Hive"],
+      [1, "Pneumatized_Carapace"], [1, "Zerg_Flyer_Carapace"], [16, "Zerg_Mutalisk"],
+      [1, "Zerg_Greater_Spire"], [22, "Zerg_Mutalisk"], [6, "Zerg_Guardian"], [22, "Zerg_Mutalisk"],
+      [12, "Zerg_Guardian"], [24, "Zerg_Mutalisk"], [18, "Zerg_Guardian"], [2, "Zerg_Flyer_Carapace"],
+      [34, "Zerg_Mutalisk"]
+    ],
+    "army": [["Zerg_Guardian", 20], ["Zerg_Mutalisk", 44]]
+  },
+  "siege": {
+    "guardians": 16,
+    "with": 22,
+    "muster": [[38, 70]],
+    "route": [[40, 78], [70, 84], [118, 84], [150, 82], [168, 72], [182, 62], [188, 52], [189, 43]],
+    "escorts": ["Zerg_Mutalisk"],
+    "guest": {
+      "unit": "Protoss_Dark_Templar",
+      "wait": [189, 43],
+      "to": [181, 23],
+      "target": "Special_Overmind",
+      "rush": true
+    },
+    "pass": true,
+    "way": []
+  }
+}

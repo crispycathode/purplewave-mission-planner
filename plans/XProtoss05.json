@@ -1,0 +1,121 @@
+{
+  "why": "Five Power Generators, each on ground of its own among 174 Missile Turrets. Killing one hands the turrets of its section to a harmless player and brings us reinforcements at the start. This order opens a way each time (tools/maps/landing.py): A, B, C, D, E. A is reached unharmed and on foot. For the others all Shuttles fly together to within a few steps, Scouts ahead, to share the fire, and Dark Templar cut the Generator down; whoever is left at B and C walks to a quiet place, where one Shuttle fetches them. Riders are spread over all Shuttles. No base. Artanis must live; he stays at home.",
+  "protect": [88],
+  "goals": [
+    [
+      {"type": "destroy", "unit": 200, "players": [7], "tiles": [[50, 95]], "box": [48, 94, 52, 97]},
+      {"type": "destroy", "unit": 200, "players": [7], "tiles": [[52, 54]], "box": [50, 53, 54, 56]},
+      {"type": "destroy", "unit": 200, "players": [7], "tiles": [[123, 67]], "box": [121, 66, 125, 69]},
+      {"type": "destroy", "unit": 200, "players": [7], "tiles": [[94, 18]], "box": [92, 17, 96, 20]},
+      {"type": "destroy", "unit": 200, "players": [7], "tiles": [[10, 5]], "box": [8, 4, 12, 7]}
+    ]
+  ],
+  "drop": [
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "target": [50, 95],
+      "zone": [10, 95, 14, 97],
+      "route": [[19, 117], [19, 111], [18, 105], [13, 99], [12, 96]],
+      "beach": 5,
+      "decoys": 1,
+      "vanguard": ["Protoss_Scout", "Protoss_Corsair", "Protoss_Observer"]
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "ferry": true,
+      "target": [19, 117],
+      "zone": [15, 113, 23, 121],
+      "decoys": 0,
+      "route": [[47, 97], [43, 102], [37, 108], [31, 114], [25, 117], [19, 117]]
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "vanguard": ["Protoss_Scout", "Protoss_Corsair", "Protoss_Observer"],
+      "target": [52, 54],
+      "zone": [50, 49, 54, 51],
+      "decoys": 6,
+      "after": 6,
+      "gather": [23, 88],
+      "route": [
+        [19, 117], [19, 111], [19, 105], [23, 99], [23, 93], [23, 87], [27, 81], [33, 76], [34, 70], [36, 64],
+        [41, 58], [47, 52], [52, 50]
+      ],
+      "most": 3,
+      "spare": 3
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "ferry": true,
+      "target": [19, 117],
+      "zone": [15, 113, 23, 121],
+      "decoys": 0,
+      "route": [[14, 76], [15, 81], [15, 99], [19, 105], [19, 111], [19, 117]],
+      "wait": 60
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "vanguard": ["Protoss_Scout", "Protoss_Corsair", "Protoss_Observer"],
+      "target": [123, 67],
+      "zone": [104, 58, 108, 60],
+      "decoys": 8,
+      "after": 9,
+      "gather": [23, 88],
+      "route": [
+        [19, 117], [19, 111], [19, 105], [23, 99], [23, 93], [23, 87], [27, 81], [33, 79], [39, 74], [45, 68],
+        [51, 63], [57, 62], [63, 62], [69, 62], [75, 62], [81, 60], [87, 57], [93, 57], [99, 57], [105, 58],
+        [106, 59]
+      ],
+      "most": 3,
+      "spare": 7,
+      "reserve": ["Protoss_Dragoon", "Protoss_Zealot"]
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "ferry": true,
+      "target": [19, 117],
+      "zone": [15, 113, 23, 121],
+      "decoys": 0,
+      "route": [
+        [77, 81], [73, 85], [67, 91], [61, 95], [55, 95], [49, 96], [43, 102], [37, 108], [31, 114], [25, 117],
+        [19, 117]
+      ],
+      "wait": 120
+    },
+    {
+      "units": ["Protoss_Dark_Templar"],
+      "target": [94, 18],
+      "zone": [91, 20, 95, 22],
+      "decoys": 10,
+      "most": 2,
+      "gather": [23, 88],
+      "route": [
+        [19, 117], [19, 111], [19, 105], [23, 99], [23, 93], [23, 87], [27, 81], [33, 79], [39, 74], [45, 68],
+        [51, 63], [57, 58], [60, 52], [61, 46], [62, 40], [66, 34], [70, 28], [75, 23], [81, 22], [86, 21],
+        [91, 21], [93, 21]
+      ],
+      "after": 8,
+      "vanguard": ["Protoss_Scout", "Protoss_Corsair", "Protoss_Observer"],
+      "fakes": 16,
+      "spare": 6,
+      "rush": true
+    },
+    {
+      "units": ["Protoss_Zealot", "Protoss_Dark_Templar"],
+      "target": [10, 5],
+      "zone": [11, 3, 15, 7],
+      "decoys": 10,
+      "gather": [23, 88],
+      "route": [
+        [19, 117], [19, 111], [19, 105], [23, 99], [23, 93], [23, 87], [27, 81], [33, 76], [34, 70], [34, 64],
+        [34, 58], [32, 52], [32, 46], [37, 40], [43, 34], [49, 28], [55, 22], [60, 16], [60, 10], [54, 5],
+        [48, 4], [42, 0], [36, 0], [30, 0], [24, 0], [18, 0], [13, 5]
+      ],
+      "after": 10,
+      "vanguard": ["Protoss_Scout", "Protoss_Corsair", "Protoss_Observer"],
+      "most": 2,
+      "fakes": 16,
+      "rush": true
+    }
+  ],
+  "orders": [{"who": ["Hero_Artanis"], "garrison": true}]
+}

@@ -1,0 +1,14 @@
+{
+  "why": "No way on foot leads to Raynor's Command Center, and our island has one geyser: about 28 Mutalisks in all. Together they fly round by the empty east edge and strike nothing but the Command Center.",
+  "auto": true,
+  "orders": [
+    {
+      "who": ["Zerg_Mutalisk"],
+      "muster": [[20, 27]],
+      "wave": 24,
+      "route": [[54, 28], [74, 43], [88, 45], [94, 41], [94, 31]],
+      "approach": [[94, 21], [93, 16]],
+      "target": "Terran_Command_Center"
+    }
+  ]
+}
