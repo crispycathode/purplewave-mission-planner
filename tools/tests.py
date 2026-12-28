@@ -16,7 +16,7 @@ import time
 from collections import namedtuple
 
 import version
-from project import ROOT, read_json, write_json
+from project import PRIVATE, ROOT, read_json, write_json
 
 RESULTS = f"{ROOT}/build/tests.json"
 COMPILED = f"{ROOT}/build/tests"
@@ -50,7 +50,8 @@ def content(files):
 def tool_tests():
     """Any tool may use another, so all of them are inputs.
 
-    The test of fixtures also reads the maps and the logs of all games played.
+    The test of briefs also reads the maps, and that of fixtures the maps and the logs of all games
+    played.
     """
     code = content(
         path
@@ -58,13 +59,17 @@ def tool_tests():
         for kind in ("py", "json")
         for path in glob.glob(f"{ROOT}/{folder}/**/*.{kind}", recursive=True)
     )
-    maps = content(glob.glob(f"{ROOT}/private/chk/*/staredit/scenario.chk"))
+    maps = content(glob.glob(f"{PRIVATE}/chk*/*/staredit/scenario.chk"))
     logs = glob.glob(f"{ROOT}/out/*/bot.log")
     games = version.sha(sorted((log, os.path.getsize(log)) for log in logs))
 
     for path in sorted(glob.glob(f"{ROOT}/tests/test_*.py")):
         name = os.path.basename(path)[: -len(".py")]
-        inputs = [code, maps, games] if "fixture" in name else [code]
+        inputs = [code]
+        if "brief" in name:
+            inputs += [maps]
+        if "fixture" in name:
+            inputs += [maps, games]
         yield Test(name, version.sha(inputs), lambda path=path: run_tool_test(path))
 
 
@@ -129,7 +134,10 @@ def run_bot_test(path, program):
 
 
 def run_in_docker(script):
-    command = ["docker", "run", "--rm", "--cpus", "4", "--cpu-shares", "256"]
+    command = ["docker", "run", "--rm", "--cpus", "4"]
+    command += ["--cpu-shares", os.environ.get("PW_CPU_SHARES", "256")]
+    if os.environ.get("PW_CPUSET"):
+        command += ["--cpuset-cpus", os.environ["PW_CPUSET"]]
     command += ["--network", "none", "--user", f"{os.getuid()}:{os.getgid()}"]
     command += ["-v", f"{ROOT}/build/m2:/m2:ro", "-v", f"{ROOT}/bot:/src:ro"]
     command += ["-v", f"{COMPILED}:/t", "-w", "/src", IMAGE, "sh", "-c", script]

@@ -1,5 +1,7 @@
 """What the map tools share: reading the parts of a mission's own file, scenario.chk.
 
+Importing this also lets a map tool import the modules of the folder above, such as project.py.
+
 The file is a row of sections, each a name of four letters, a length and that many bytes. The
 numbers of units, players, conditions and actions are the game's own.
 """
@@ -11,15 +13,24 @@ import sys
 from collections import namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from project import ROOT, read_log
+import missions
+from project import read_log
 
 TILE = 32  # pixels
 CELLS = 4  # cells of the walk map in a tile, each way
 
 # What controls a player, in the section OWNR
-RESCUABLE, COMPUTER, HUMAN = 3, 5, 6
+RESCUABLE, COMPUTER, HUMAN, NEUTRAL = 3, 5, 6, 7
 
-FORCES = range(18, 22)  # the groups of players that stand for the four forces
+# Groups of players that a trigger can name instead of one player
+CURRENT_PLAYER, FOES, ALLIES, NEUTRAL_PLAYERS, ALL_PLAYERS, NON_ALLIED = 13, 14, 15, 16, 17, 26
+FORCES = range(18, 22)  # the four forces
+
+# Groups of units that a trigger can name instead of one kind
+ANY_UNIT, MEN, BUILDINGS, FACTORIES = 229, 230, 231, 232
+UNIT_GROUPS = {ANY_UNIT: "any", MEN: "men", BUILDINGS: "buildings", FACTORIES: "factories"}
+
+FIRST_BUILDING, LAST_BUILDING = 106, 175  # buildings have the numbers from the first to the last
 
 START_LOCATION = 214
 HALLS = (106, 131, 132, 133, 154)  # Command Center, Hatchery, Lair, Hive, Nexus
@@ -34,20 +45,31 @@ RUNS_FOR = 2372  # from here on, a byte for each group of players the trigger ru
 IGNORED = 2  # the flag of a condition or action that is switched off
 
 # Types of conditions
-COMMAND, BRING, SWITCH, ELAPSED, DEATHS, ALWAYS = 2, 3, 11, 12, 15, 22
+COUNTDOWN, COMMAND, BRING, ACCUMULATE, KILL = 1, 2, 3, 4, 5
+SWITCH, ELAPSED, OPPONENTS, DEATHS = 11, 12, 14, 15
+SCORE, ALWAYS, NEVER = 21, 22, 23
 # How a condition compares; for a switch, SET means that it is on
-AT_LEAST, AT_MOST, SET = 0, 1, 2
+AT_LEAST, AT_MOST, SET, EXACTLY = 0, 1, 2, 10
+COMPARISONS = {AT_LEAST: "at least", AT_MOST: "at most", EXACTLY: "exactly"}
 
 # Types of actions
-VICTORY, DEFEAT, PRESERVE, WAIT, SET_SWITCH, SET_RESOURCES = 1, 2, 3, 4, 13, 26
-CREATE = (11, 44)  # the second gives the units properties of their own
+VICTORY, DEFEAT, PRESERVE, WAIT = 1, 2, 3, 4  # PRESERVE lets the trigger run again
+TRANSMISSION, TEXT, OBJECTIVES = 7, 9, 12
+SET_SWITCH, SET_TIMER, RUN_AI_SCRIPT, RUN_AI_SCRIPT_AT = 13, 14, 15, 16
+SET_RESOURCES, SET_SCORE = 26, 27
+MOVE_PLACE, MOVE_UNIT, SET_DOODAD, ORDER, GIVE, SET_ALLIANCE = 38, 39, 42, 46, 48, 57
+CREATE = (11, 44)  # with properties of their own, and without
+
+SWITCH_ON = 4  # what SET_SWITCH does to the switch
+SET_TO, ADD_TO = 7, 8  # what SET_RESOURCES and SET_SCORE do to the amount
+CUSTOM_SCORE = 7  # the kind of score that only triggers change
 
 Condition = namedtuple("Condition", "place group number unit compare type detail flags")
 Action = namedtuple("Action", "place text sound time group target unit type number flags")
 
 
 def scenario(mission):
-    with open(f"{ROOT}/private/chk/{mission}/staredit/scenario.chk", "rb") as file:
+    with open(missions.scenario_file(mission), "rb") as file:
         return file.read()
 
 
@@ -111,7 +133,7 @@ def actions(trigger):
 
 
 def is_building(kind):
-    return 106 <= kind <= 175
+    return FIRST_BUILDING <= kind <= LAST_BUILDING
 
 
 def walk_map(run):

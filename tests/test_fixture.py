@@ -7,6 +7,7 @@ starting with "zz-test-" and removed afterwards.
 """
 
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +16,9 @@ import unittest
 from collections import Counter, namedtuple
 
 import support
+
+# isort: split
+import missions
 from fixture import (
     HEROES,
     TALK,
@@ -28,12 +32,14 @@ from fixture import (
     unstick,
 )
 from mapdata import CREATE, RESCUABLE, SET_RESOURCES, START_LOCATION, actions, is_building
+from project import PRIVATE
 
-CHK = f"{support.ROOT}/private/chk"
+CHK = f"{PRIVATE}/chk"
 
 ZEALOT, NEXUS, SUNKEN_COLONY = 65, 154, 146
 TASSADAR, RAYNOR, GANTRITHOR = 79, 19, 82
 MARINE, SCV, COMMAND_CENTER, BUNKER = 0, 7, 106, 125
+GENERATOR = 200
 
 # Raynor after the rescue in mission 4: kind, x, y, health, shield, energy
 RAYNOR_WITH_US = [RAYNOR, 750, 700, 90, 0, 0]
@@ -122,7 +128,7 @@ class PlayedRuns(unittest.TestCase):
                 snapshots = read_snapshots(run)
             except (OSError, ValueError, KeyError):
                 continue
-            if not os.path.exists(f"{CHK}/{mission}"):
+            if not os.path.exists(missions.scenario_file(mission)):
                 continue
             for snapshot in snapshots[1:]:
                 with self.subTest(run=run, frame=snapshot["frame"]):
@@ -254,6 +260,40 @@ class MadeUpRuns(unittest.TestCase):
             if action.type == SET_RESOURCES and not new.concerns_us(trigger, action)
         ]
         self.assertEqual(enemy_pay, [5000, 5000])
+
+    def test_original_mission_unchanged(self):
+        """A fixture of mission 5 of the original campaign stays the same, byte for byte."""
+        ours = units_at_start("Protoss05", is_tassadar)
+        chk, _ = make(self.run_of("Protoss05", (0, ours, []), (2400, ours, [])), 2400)
+        self.assertEqual(hashlib.sha1(chk).hexdigest(), "cc5bc14270dc1439b650d3f6322162cd28579c05")
+
+    def test_reinforcements_not_twice(self):
+        """Brood War mission 5: a lot comes for each generator destroyed, and only once."""
+        places = [
+            place_of(unit)
+            for unit in Map("XProtoss05").units
+            if kind_of(unit) == GENERATOR and owner_of(unit) == 7
+        ]
+        ours = units_at_start("XProtoss05")
+        # The lots are triggers 28 to 31; the first generator placed, at the top left, is not one of
+        # the four that count
+        for fallen, to_come in ((0, [1, 1, 1, 1]), (2, [0, 0, 1, 1]), (4, [0, 0, 0, 0])):
+            gone = [[GENERATOR, *place] for place in places[1 : 1 + fallen]]
+            run = self.run_of("XProtoss05", (0, ours, []), (2400, ours, gone))
+            new = outcome(make(run, 2400)[0]).map
+            comes = [
+                int(any(action.type in CREATE for action in actions(trigger)))
+                for trigger in new.triggers[28:32]
+            ]
+            self.assertEqual(comes, to_come, f"{fallen} fallen")
+
+    def test_opening_money_on_a_countdown(self):
+        """Terran mission 2 pays us once a countdown is at least nothing: our money takes the place
+        of that.
+        """
+        ours = units_at_start("Terran02")
+        chk, _ = make(self.run_of("Terran02", (2400, ours, [])), 2400)
+        self.assertEqual(outcome(chk).pay, OUR_PAY)
 
 
 class WalledIn(unittest.TestCase):

@@ -14,9 +14,11 @@ import re
 import subprocess
 from collections import Counter, namedtuple
 
-from project import ROOT, read_json, read_log
+from project import CONTAINER_PREFIX, ROOT, read_json, read_log
 
-# One progress line of the bot, which logs one every 240 frames
+LINE_EVERY = 240  # frames between two progress lines of the bot
+
+# What one progress line says
 Sample = namedtuple(
     "Sample", "frame minerals gas supply room bases workers units foes goal status line"
 )
@@ -50,22 +52,65 @@ ENDED = re.compile(r"Game ended in (victory|defeat)|CAMPAIGN RESULT \S+ (victory
 
 # Units by the game's own numbers
 HEROES = {
-    15: "Hero Alan Schezar Goliath",
+    10: "Hero Gui Montag",
+    16: "Hero Sarah Kerrigan",
+    17: "Hero Alan Schezar",
     19: "Hero Jim Raynor Vulture",
     20: "Hero Jim Raynor Marine",
+    21: "Hero Tom Kazansky",
+    22: "Hero Magellan",
+    23: "Hero Edmund Duke Tank Mode",
+    25: "Hero Edmund Duke Siege Mode",
+    27: "Hero Arcturus Mengsk",
     28: "Hero Hyperion",
+    29: "Hero Norad II",
+    48: "Hero Torrasque",
+    49: "Hero Matriarch",
+    51: "Hero Infested Kerrigan",
+    52: "Hero Unclean One",
+    53: "Hero Hunter Killer",
+    54: "Hero Devouring One",
+    55: "Hero Kukulza Mutalisk",
+    56: "Hero Kukulza Guardian",
+    57: "Hero Yggdrasill",
     74: "Hero Dark Templar",
     75: "Hero Zeratul",
+    76: "Hero Tassadar Zeratul Archon",
     77: "Hero Fenix Zealot",
     78: "Hero Fenix Dragoon",
     79: "Hero Tassadar",
+    80: "Hero Mojo",
+    81: "Hero Warbringer",
     82: "Hero Gantrithor",
+    86: "Hero Danimoth",
+    87: "Hero Aldaris",
+    88: "Hero Artanis",
+    98: "Hero Raszagal",
+    99: "Hero Samir Duran",
+    100: "Hero Alexei Stukov",
+    102: "Hero Gerard DuGalle",
+    104: "Hero Infested Duran",
 }
 FIRST_BUILDING = 106
-NOT_ARMY = {"Interceptor", "Scarab", "Shuttle", "Observer"}
-NOT_ARMY_IDS = {7, 41, 64, 69, 73, 84, 85}  # the same and workers, as snapshots name them
+NOT_ARMY = {
+    "Interceptor", "Scarab", "Shuttle", "Observer", "Larva", "Egg", "Overlord", "Cocoon",
+    "Lurker Egg", "Broodling", "Dropship", "Science Vessel", "Nuclear Missile",
+}  # fmt: skip
+# The same units and the workers by number, as snapshots name them
+NOT_ARMY_IDS = {7, 9, 11, 14, 35, 36, 40, 41, 42, 59, 64, 69, 73, 84, 85, 97}
+# An army is measured in Zealots, of two supply. Every Protoss unit counts one, as the thresholds
+# were set on Protoss games
+WEIGHT = {
+    "Zergling": 0.25,
+    "Scourge": 0.25,
+    **dict.fromkeys(("Hydralisk", "Infested Terran", "Marine", "Firebat", "Medic", "Ghost"), 0.5),
+}
 
 TILE = 32  # pixels
+
+
+def whole(number):
+    return int(number) if number == int(number) else number
 
 
 def apart(a, b):
@@ -73,15 +118,23 @@ def apart(a, b):
 
 
 def army(sample):
-    return sum(count for unit, count in sample.units.items() if unit not in NOT_ARMY)
+    return whole(
+        sum(
+            count * WEIGHT.get(unit, 1)
+            for unit, count in sample.units.items()
+            if unit not in NOT_ARMY
+        )
+    )
 
 
 def lost(before, after):
     """How many fighting units died between two samples, at least."""
-    return sum(
-        max(0, count - after.units[unit])
-        for unit, count in before.units.items()
-        if unit not in NOT_ARMY
+    return whole(
+        sum(
+            max(0, count - after.units[unit]) * WEIGHT.get(unit, 1)
+            for unit, count in before.units.items()
+            if unit not in NOT_ARMY
+        )
     )
 
 
@@ -146,7 +199,7 @@ class Run:
                 pass
         elif "CAMPAIGN next: " in line:
             self.next.append((frame, line))
-        elif re.search(r"CAMPAIGN path to (bring|destroy|rescue) ", line):
+        elif re.search(r"CAMPAIGN path to (bring|destroy|rescue|kill|carry) ", line):
             self.paths.append((frame, line))
         elif "An exception was thrown" in line:
             # This one happens at the start of every mission and does no harm
@@ -406,7 +459,8 @@ def dead_target(run):
             for goal in way
         )
 
-    ways = [way for way in run.brief.get("plans", []) if only_destroys_placed_units(way)]
+    plans = run.brief.get("newPlans") or run.brief.get("plans", [])
+    ways = [way for way in plans if only_destroys_placed_units(way)]
     for way in ways:
         targets = [(goal["unit"], tile) for goal in way for tile in goal["tiles"]]
         yield from target_gone(run, targets)
@@ -505,7 +559,11 @@ def games():
         return None
     if done.returncode:
         return None
-    return {name[4:] for name in done.stdout.split() if name.startswith("pwc-")}
+    return {
+        name[len(CONTAINER_PREFIX) :]
+        for name in done.stdout.split()
+        if name.startswith(CONTAINER_PREFIX)
+    }
 
 
 def result(run, playing):

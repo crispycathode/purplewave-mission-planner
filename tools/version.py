@@ -6,10 +6,12 @@ The seed is left out, because one seed does not normally give one game.
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import zipfile
 
+import missions
 from project import ROOT
 
 # How play.py runs a game, apart from what is in campaign.json
@@ -23,7 +25,22 @@ CONFIG = {
 }
 IMAGE = "pw-campaign:dev"
 
-MISSION_CODE = re.compile(r"Campaign/missions/(Protoss\d\d)")  # code for one mission only
+# Code in the jar that belongs to one mission only
+MISSION_CODE = re.compile(r"Campaign/missions/(" + "|".join(missions.NAMES) + r")")
+
+
+def placement():
+    """Docker's options for where a game runs. They are not part of the key.
+
+    The environment variable PW_CPUSET (such as 8-11) keeps games on those cores, and PW_CPU_SHARES
+    (such as 64) lets everything else go first.
+    """
+    options = []
+    if os.environ.get("PW_CPUSET"):
+        options += ["--cpuset-cpus", os.environ["PW_CPUSET"]]
+    if os.environ.get("PW_CPU_SHARES"):
+        options += ["--cpu-shares", os.environ["PW_CPU_SHARES"]]
+    return options
 
 
 def sha(value):
@@ -58,7 +75,7 @@ def image_id():
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
 
 
-def parts(settings, jar, seconds, sync=True, config=CONFIG, root=ROOT, repeat=None):
+def parts(settings, jar, seconds, sync=True, config=CONFIG, repeat=None):
     """Everything a game depends on, each as a hash or a number.
 
     `settings` is what campaign.json holds: the mission, its brief and plan, the limits, and how the
@@ -66,15 +83,16 @@ def parts(settings, jar, seconds, sync=True, config=CONFIG, root=ROOT, repeat=No
     hash of game/tick.c and the step of the game's clock.
     """
     image = image_id()
-    with open(f"{root}/private/maps/{settings['mission']}.scm", "rb") as file:
+    mission = settings["mission"]
+    with open(missions.map_file(mission), "rb") as file:
         map_file = file.read()
-    with open(f"{root}/game/run.sh") as file:
+    with open(f"{ROOT}/game/run.sh") as file:
         start_script = file.read()
 
     drawing = [settings.get("frameskip"), settings.get("speed")]
     found = {
         "code": code(jar),
-        "own_code": code(jar, settings["mission"]),
+        "own_code": code(jar, mission),
         "map": sha(map_file),
         "brief": sha(settings["brief"]),
         "plan": sha(settings["plan"]) if settings.get("plan") else None,

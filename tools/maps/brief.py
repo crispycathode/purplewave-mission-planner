@@ -11,70 +11,96 @@ import os
 import struct
 from collections import namedtuple
 
+import goals
 import mapdata
+import missions
 from mapdata import (
+    ACCUMULATE,
+    ALL_PLAYERS,
     ALWAYS,
+    AT_LEAST,
+    AT_MOST,
     BRING,
     COMMAND,
+    COMPARISONS,
     COMPUTER,
+    COUNTDOWN,
     CREATE,
+    CURRENT_PLAYER,
     DEATHS,
+    DEFEAT,
     ELAPSED,
+    EXACTLY,
+    FIRST_BUILDING,
+    FOES,
     FORCES,
+    GIVE,
     HALLS,
     HUMAN,
+    KILL,
+    MOVE_PLACE,
+    MOVE_UNIT,
+    NEUTRAL,
+    NON_ALLIED,
+    OBJECTIVES,
+    OPPONENTS,
+    ORDER,
     RESCUABLE,
-    ROOT,
+    RUN_AI_SCRIPT,
+    RUN_AI_SCRIPT_AT,
     RUNS_FOR,
     SET,
+    SET_ALLIANCE,
+    SET_DOODAD,
+    SET_RESOURCES,
     SET_SWITCH,
+    SET_TIMER,
     START_LOCATION,
     SWITCH,
+    TEXT,
     TILE,
-    is_building,
+    TRANSMISSION,
+    UNIT_GROUPS,
+    VICTORY,
 )
+from project import PRIVATE
 
 # Names in the brief for the types of conditions and actions the bot knows
 CONDITION_NAMES = {
-    1: "countdown",
+    COUNTDOWN: "countdown",
     COMMAND: "command",
     BRING: "bring",
-    4: "accumulate",
-    5: "kill",
+    ACCUMULATE: "accumulate",
+    KILL: "kill",
     SWITCH: "switch",
     ELAPSED: "elapsed",
-    14: "opponents",
+    OPPONENTS: "opponents",
     DEATHS: "deaths",
     ALWAYS: "always",
 }
-KILL = 5
-OBJECTIVES = 12
 ACTION_NAMES = {
-    1: "victory",
-    2: "defeat",
-    7: "transmission",
-    9: "text",
-    11: "create",
+    VICTORY: "victory",
+    DEFEAT: "defeat",
+    TRANSMISSION: "transmission",
+    TEXT: "text",
+    **dict.fromkeys(CREATE, "create"),
     OBJECTIVES: "objectives",
     SET_SWITCH: "switch",
-    15: "ai",
-    16: "ai",
-    26: "resources",
-    38: "move",
-    39: "move",
-    42: "doodad",
-    44: "create",
+    RUN_AI_SCRIPT: "ai",
+    RUN_AI_SCRIPT_AT: "ai",
+    SET_RESOURCES: "resources",
+    MOVE_PLACE: "move",
+    MOVE_UNIT: "move",
+    SET_DOODAD: "doodad",
     45: "create",
-    46: "give",
-    48: "give",
-    57: "alliance",
+    ORDER: "give",
+    GIVE: "give",
+    SET_ALLIANCE: "alliance",
 }
-ACTIONS_WITH_UNITS = (*CREATE, 38, 39, 42, 46, 48)
-COMPARISONS = {0: "at least", 1: "at most", 10: "exactly"}
-UNIT_GROUPS = {229: "any", 230: "men", 231: "buildings", 232: "factories"}
-SWITCH_ON = 4  # what the action "switch" does
+ACTIONS_WITH_UNITS = (*CREATE, MOVE_PLACE, MOVE_UNIT, SET_DOODAD, ORDER, GIVE)
+RESCUE_SCRIPT = struct.unpack("<I", b"Rscu")[0]
 
-# What shoots at the air, and how far in tiles
+# What shoots at the air, by unit number, and how far in tiles
 AIR = {
     0: 5, 1: 7, 3: 8, 8: 5, 10: 6, 12: 6, 17: 8, 20: 5, 21: 5, 28: 6, 29: 6, 38: 5, 43: 3, 53: 6,
     56: 3, 66: 6, 68: 2, 70: 4, 71: 5, 72: 8, 78: 6, 104: 7, 124: 7, 125: 6, 144: 7, 162: 7,
@@ -83,7 +109,6 @@ AIR = {
 AIR.update({unit: 10 for unit in (8, 12, 21, 28, 29, 43, 47, 55, 56, 70, 72)})
 
 DOORS = range(203, 213)
-FIRST_BUILDING = 106
 HARMLESS = (35, 36, 41, 42)  # larvae, eggs, Drones, Overlords
 FULL_HEALTH = {37: 35, 38: 80, 50: 60}  # Zergling, Hydralisk, Infested Terran
 
@@ -115,11 +140,11 @@ class Mission:
         """The players a trigger means by a group."""
         if group < 12:
             return [group]
-        if group == 13:  # the current player
+        if group == CURRENT_PLAYER:
             return [self.me]
-        if group == 14:
+        if group in (FOES, NON_ALLIED):
             return self.foes
-        if group == 17:
+        if group == ALL_PLAYERS:
             return [player for player in range(8) if self.owner[player]]
         if group in FORCES:
             return [
@@ -138,9 +163,38 @@ class Mission:
                 units.append(Unit(row[16], kind, x, y, tile))
         return units
 
+    def read_goals(self):
+        """The ways to win, read back from the victory (goals.py)."""
+        rows = mapdata.split(self.sections["TRIG"], mapdata.TRIGGER_SIZE)
+        triggers = [self.raw_trigger(number, row) for number, row in enumerate(rows)]
+        units = [(unit.player, unit.kind, *unit.tile) for unit in self.units]
+        boxes = {number: place["box"] for number, place in self.places.items()}
+        force = list(self.sections["FORC"][:8])
+        return goals.Reading(self.me, self.owner, force, units, boxes, triggers), triggers
+
+    def raw_trigger(self, number, row):
+        """A trigger as goals.py reads it: every condition and action that is switched on."""
+        runs_for = {player for player in range(12) if row[RUNS_FOR + player]}
+        for group in (ALL_PLAYERS, *FORCES):
+            if row[RUNS_FOR + group]:
+                runs_for.update(self.players(group))
+        current = self.me if self.me in runs_for else min(runs_for, default=self.me)
+        conditions = [
+            each._replace(
+                place=each.place if each.type == BRING else goals.ANYWHERE,
+                unit=UNIT_GROUPS.get(each.unit, each.unit),
+            )
+            for each in mapdata.conditions(row)
+        ]
+        actions = [
+            each._replace(unit=UNIT_GROUPS.get(each.unit, each.unit))
+            for each in mapdata.actions(row)
+        ]
+        return goals.Trigger(number, runs_for, current, conditions, actions)
+
     def read_trigger(self, row):
         runs_for = [player for player in range(8) if row[RUNS_FOR + player]]
-        for group in (17, *FORCES):
+        for group in (ALL_PLAYERS, *FORCES):
             if row[RUNS_FOR + group]:
                 runs_for += self.players(group)
         return {
@@ -213,74 +267,46 @@ def stops(mission, trigger):
     return []
 
 
-def ways_to_set(mission, switch):
-    """The conditions of each trigger of ours that sets this switch, except by waiting."""
-    ways = []
-    for trigger in mission.mine:
-        sets_it = any(
-            action["do"] == "switch" and action["switch"] == switch and action["to"] == SWITCH_ON
-            for action in trigger["then"]
-        )
-        if sets_it and not any(each["is"] == "elapsed" for each in trigger["if"]):
-            ways.append(trigger["if"])
-    return ways
+def deadline(mission, triggers):
+    """Seconds until a countdown loses the mission, or None."""
+    clocks = [
+        action.time
+        for trigger in triggers
+        for action in trigger.actions
+        if action.type == SET_TIMER and action.time
+    ]
+    loses_at_zero = any(
+        condition.type == COUNTDOWN and condition.compare in (AT_MOST, EXACTLY)
+        for trigger in losing(mission, triggers)
+        for condition in trigger.conditions
+    )
+    return min(clocks) if clocks and loses_at_zero else None
 
 
-def resolve(mission, conditions):
-    """The ways to meet these conditions, each a list of conditions.
-
-    A switch is replaced by what sets it. Several ways to set it become alternatives.
-    """
-    found = [[]]
-    for condition in conditions:
-        ways = []
-        if condition["is"] == "switch" and condition["set"]:
-            ways = ways_to_set(mission, condition["switch"])
-        found = [so_far + way for so_far in found for way in ways or [[condition]]]
-    return found
-
-
-def goal(mission, condition):
-    """What we have to do to meet a condition."""
-    foes = [player for player in condition.get("players", []) if player in mission.foes]
-    kind = condition["is"]
-    if kind in ("command", "bring") and foes:
-        if condition["how"] == "at most" and condition["n"] == 0:
-            return destroy(mission, condition, foes)
-    if kind == "bring":
-        return {
-            "type": "bring",
-            "unit": condition["unit"],
-            "n": condition["n"],
-            "box": condition["at"]["box"],
-        }
-    if kind == "command" and condition["how"] == "at least":
-        tiles = [
-            unit.tile
-            for unit in mission.units
-            if unit.kind == condition["unit"] and unit.player != mission.me
+def guarded(mission, reading, triggers):
+    """Boxes where an enemy who reaches them loses us the mission."""
+    return goals.unique(
+        [
+            mission.places[condition.place]["box"]
+            for trigger in losing(mission, triggers)
+            for condition in trigger.conditions
+            if condition.type == BRING
+            and condition.compare == AT_LEAST
+            and condition.number > 0
+            and condition.place in mission.places
+            and condition.place != goals.ANYWHERE
+            and mission.me not in reading.group(condition.group, trigger.current)
         ]
-        return {"type": "rescue", "unit": condition["unit"], "tiles": tiles}
-    return {"type": "unknown", "condition": condition}
+    )
 
 
-def destroy(mission, condition, foes):
-    wanted = condition["unit"]
-    box = condition["at"]["box"] if condition.get("at") else None
-
-    def is_target(unit):
-        if unit.player not in foes:
-            return False
-        if unit.kind != wanted and not (wanted == "buildings" and is_building(unit.kind)):
-            return False
-        x, y = unit.tile
-        return box is None or (box[0] <= x <= box[2] and box[1] <= y <= box[3])
-
-    tiles = [unit.tile for unit in mission.units if is_target(unit)]
-    found = {"type": "destroy", "unit": wanted, "players": foes, "tiles": tiles}
-    if box:
-        found["box"] = box
-    return found
+def losing(mission, triggers):
+    return [
+        trigger
+        for trigger in triggers
+        if mission.me in trigger.runs_for
+        and any(action.type == DEFEAT for action in trigger.actions)
+    ]
 
 
 def protected(lose):
@@ -293,6 +319,18 @@ def protected(lose):
             none_left = condition["how"] == "at most" and condition["n"] == 0
             if condition["is"] == "deaths" or (condition["is"] == "command" and none_left):
                 found.add(condition["unit"])
+        # "Exactly 0" of one kind, with nothing else that must also be gone: that one must live
+        gone = [
+            condition
+            for condition in conditions
+            if condition["is"] in ("command", "bring")
+            and condition.get("how") in ("at most", "exactly")
+            and condition["n"] == 0
+        ]
+        if len(gone) == 1 and gone[0]["how"] == "exactly":
+            unit = gone[0]["unit"]
+            if isinstance(unit, int) and not goals.counts_as_building(unit):
+                found.add(unit)
     return sorted(found)
 
 
@@ -332,9 +370,65 @@ def doors(mission):
     )
 
 
+def teleports(mission, reading, triggers):
+    """Whoever of ours stands in one place is set down in another: [x1, y1, x2, y2, to x, to y]."""
+
+    def mine(group, trigger):
+        return mission.me in reading.group(group, trigger.current)
+
+    return goals.unique(
+        [
+            [*mission.places[act.place]["box"], *goals.middle(mission.places[act.target]["box"])]
+            for trigger in triggers
+            for act in trigger.actions
+            if act.type == MOVE_UNIT
+            and act.place in mission.places
+            and act.target in mission.places
+            and act.place != act.target
+            and mine(act.group, trigger)
+            and any(
+                condition.type == BRING
+                and condition.place == act.place
+                and mine(condition.group, trigger)
+                for condition in trigger.conditions
+            )
+        ]
+    )
+
+
+def willing_neutrals(mission, triggers):
+    """Neutral players whose people the script lets us rescue from the start (AI script "Rscu").
+
+    Their bases become ours when we come.
+    """
+    return {
+        player
+        for trigger in triggers
+        if not any(condition.type == SWITCH for condition in trigger.conditions)
+        and any(
+            action.type in (RUN_AI_SCRIPT, RUN_AI_SCRIPT_AT) and action.target == RESCUE_SCRIPT
+            for action in trigger.actions
+        )
+        for player in trigger.runs_for
+        if player < 8 and mission.owner[player] == NEUTRAL
+    }
+
+
 def brief(name):
     mission = Mission(name)
     win, lose = ends(mission, "victory"), ends(mission, "defeat")
+    reading, triggers = mission.read_goals()
+    plans, new_plans = goals.for_the_bot(reading.plans())
+    # Players that the goals name are enemies too, even if no computer controls them
+    wanted = {
+        player
+        for way in new_plans or plans
+        for goal in way
+        if goal["type"] == "destroy"
+        for player in goal["players"]
+        if player != mission.me
+    }
+    mission.foes = sorted({*mission.foes, *wanted})
     foes = [unit for unit in mission.units if unit.player in mission.foes]
     friends = [
         unit
@@ -342,7 +436,8 @@ def brief(name):
         if unit.player < 8 and mission.owner[unit.player] == RESCUABLE
     ]
     halls = [unit for unit in mission.units if unit.kind in HALLS]
-    return {
+    willing = willing_neutrals(mission, triggers)
+    found = {
         "mission": name,
         "me": mission.me,
         "goals": [
@@ -351,27 +446,31 @@ def brief(name):
             for action in trigger["then"]
             if action["do"] == "objectives"
         ],
-        "plans": [
-            [goal(mission, condition) for condition in way]
-            for conditions in win
-            for way in resolve(mission, conditions)
-        ],
+        # A victory that asks nothing of us is one way, with no goals
+        "plans": plans or ([[]] if win else []),
         "win": win,
         "lose": lose,
         "stops": [box for trigger in mission.mine for box in stops(mission, trigger)],
         "doors": doors(mission),
         "protect": protected(lose),
         "rescue": [
-            {"unit": unit.kind, "tile": unit.tile} for unit in friends if not is_building(unit.kind)
+            {"unit": unit.kind, "tile": unit.tile}
+            for unit in friends
+            if not goals.counts_as_building(unit.kind)
         ],
-        "rescueBases": [unit.tile for unit in friends if unit.kind in HALLS],
+        "rescueBases": [
+            unit.tile
+            for unit in halls
+            if unit.player < 8
+            and (mission.owner[unit.player] == RESCUABLE or unit.player in willing)
+        ],
         "halls": [[unit.tile[0] - 2, unit.tile[1] - 1] for unit in halls],  # their top left tiles
         "startsWithBase": any(unit.player == mission.me for unit in halls),
         "antiAir": [[*unit.tile, AIR[unit.kind]] for unit in foes if unit.kind in AIR],
         "enemyBuildings": [
             {"player": unit.player, "unit": unit.kind, "tile": unit.tile}
             for unit in foes
-            if is_building(unit.kind)
+            if goals.counts_as_building(unit.kind)
         ],
         # Enemy units that can move, where the map puts them, many of them buried: x, y in pixels,
         # unit, health (100: not looked up)
@@ -383,10 +482,24 @@ def brief(name):
         "wakes": wakes(mission),
         "triggers": mission.mine,
     }
+    # Only where there is something to say: a Protoss brief without them keeps its hash, which
+    # names a version
+    if missions.race(name) != "Protoss":
+        found["race"] = missions.race(name)
+    if new_plans:
+        found["newPlans"] = new_plans
+    if seconds := deadline(mission, triggers):
+        found["deadline"] = seconds
+    if boxes := guarded(mission, reading, triggers):
+        found["guard"] = boxes
+    jumps = teleports(mission, reading, triggers)
+    if jumps and not name.startswith("Protoss"):
+        found["jumps"] = jumps
+    return found
 
 
 def save(found):
-    path = f"{ROOT}/private/briefs/{found['mission']}.json"
+    path = f"{PRIVATE}/briefs/{found['mission']}.json"
     own = f"{path}.{os.getpid()}"  # games start side by side, and each makes the brief anew
     with open(own, "w") as file:
         json.dump(found, file, indent=1)
@@ -428,7 +541,7 @@ def arguments():
 
 def main():
     args = arguments()
-    os.makedirs(f"{ROOT}/private/briefs", exist_ok=True)
+    os.makedirs(f"{PRIVATE}/briefs", exist_ok=True)
     for mission in args.missions or [f"Protoss{number:02d}" for number in range(1, 11)]:
         found = brief(mission)
         save(found)

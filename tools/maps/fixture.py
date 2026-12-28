@@ -15,6 +15,11 @@ too. Its triggers run again from the start. Those that had already run no longer
 units that are ours or dead by now, and their talk is left out: in mission 4 it pauses the game for
 92 seconds when Tassadar is found.
 
+What had run is judged from the last snapshot, including what the dead give away: at most so many
+of another player's units left (buildings, if a place is named), and the custom score that the
+triggers so found add up (Brood War Protoss mission 5 sends reinforcements by it, one lot for each
+generator destroyed).
+
 Snapshots do not say who was rescued, so that is worked out: buildings by their place, the rest by
 what we have and could not have trained, or by a rescued building or hero of the same player close
 by.
@@ -26,40 +31,57 @@ import os
 import re
 import struct
 import sys
+from collections import Counter
 
 import mapdata
+import missions
 from make_maps import map_file
 from mapdata import (
     ACTIONS,
+    ADD_TO,
+    ALL_PLAYERS,
     ALWAYS,
+    ANY_UNIT,
     AT_LEAST,
     AT_MOST,
     BRING,
+    BUILDINGS,
     COMMAND,
     COMPUTER,
     CONDITIONS,
+    COUNTDOWN,
     CREATE,
+    CURRENT_PLAYER,
+    CUSTOM_SCORE,
     DEFEAT,
     ELAPSED,
+    FOES,
     FORCES,
+    GIVE,
     HUMAN,
+    MEN,
     MINERALS,
+    MOVE_UNIT,
+    NON_ALLIED,
     PRESERVE,
     RESCUABLE,
-    ROOT,
     RUNS_FOR,
+    SCORE,
     SET,
     SET_RESOURCES,
+    SET_SCORE,
     SET_SWITCH,
+    SET_TO,
     START_LOCATION,
     SWITCH,
+    SWITCH_ON,
     TILE,
     VICTORY,
     Action,
     Condition,
     is_building,
 )
-from project import read_json, read_log
+from project import PRIVATE, ROOT, read_json, read_log
 
 # Units by the game's own numbers
 GEYSER = 188
@@ -72,6 +94,8 @@ FLIERS = {
     8, 9, 11, 12, 21, 22, 27, 28, 29, 42, 43, 44, 45, 47, 55, 56, 57, 58, 60, 69, 70, 71, 72, 80,
     82, 84, 86, 88, 98, 100,
 }  # fmt: skip
+# Buildings that are not numbered as buildings: the Power Generator, the Stasis Cell and the like
+SPECIAL_BUILDINGS = (189, 190, 200, 201)
 # A building, and what it makes
 TRAINS = {
     106: {7},
@@ -84,11 +108,11 @@ TRAINS = {
 
 # Actions that are talk: waits, pauses, speech, sounds, texts, moving the screen
 TALK = (4, 5, 6, 7, 8, 9, 10, 28, 29, 30, 31)
+MAP_REVEALER = 101
 MOST_ACTIONS = 64  # that a trigger can hold
-SET_TO = 7  # the action on resources that sets them to an amount
-SWITCH_ON = 4
 
-ROOM = 320  # cells one must be able to walk to from a place, or it is a pocket: 20 tiles
+# A place from which a unit can walk to fewer cells than this is a pocket. 320 cells are 20 tiles
+ROOM = 320
 
 
 # A unit is a row of 36 bytes, as the map holds it
@@ -120,6 +144,31 @@ def gap(unit, x, y):
     return (left - x) ** 2 + (top - y) ** 2
 
 
+def stands(kind):
+    """Whether it is a building, the special ones too."""
+    return is_building(kind) or kind in SPECIAL_BUILDINGS
+
+
+def without(units, gone):
+    """The units that are not dead: for each death, the nearest of that kind goes."""
+
+    def could_be(unit, kind, x, y):
+        if kind in MINERALS:
+            same = kind_of(unit) in MINERALS
+        else:
+            same = kind_of(unit) == kind and owner_of(unit) < 8
+        fixed = is_building(kind) or kind in MINERALS
+        return same and (not fixed or gap(unit, x, y) < TILE**2)
+
+    left = list(units)
+    for kind, x, y in gone:
+        candidates = [unit for unit in left if could_be(unit, kind, x, y)]
+        if candidates:
+            nearest = min(candidates, key=lambda unit: gap(unit, x, y))
+            left = [unit for unit in left if unit is not nearest]
+    return left
+
+
 def contains(units, unit):
     """Whether this very unit is among them, and not only an equal one."""
     return any(unit is other for other in units)
@@ -148,11 +197,11 @@ class Map:
         """The players a trigger means by a group, when it runs for the player `current`."""
         if group < 8:
             return {group}
-        if group == 13:
+        if group == CURRENT_PLAYER:
             return {current}
-        if group == 14:
+        if group in (FOES, NON_ALLIED):
             return {player for player in range(8) if self.owner[player] == COMPUTER}
-        if group == 17:
+        if group == ALL_PLAYERS:
             return {player for player in range(8) if self.owner[player]}
         if group in FORCES:
             return {
@@ -166,7 +215,7 @@ class Map:
         """The player this trigger runs for: us if we are among them."""
         players = set()
         for group in range(27):
-            if group != 13 and trigger[RUNS_FOR + group]:
+            if group != CURRENT_PLAYER and trigger[RUNS_FOR + group]:
                 players |= self.group(group, -1)
         return self.me if self.me in players else min(players, default=self.me)
 
@@ -212,58 +261,81 @@ class History:
 
 def is_of_kind(kind, wanted):
     """Whether a unit is what a condition asks for, which may be a group of units."""
-    if wanted == 229:  # any unit
+    if wanted == ANY_UNIT:
         return True
-    if wanted == 230:  # men
-        return not is_building(kind)
-    if wanted == 231:  # buildings
-        return is_building(kind)
+    if wanted == MEN:
+        return not stands(kind)
+    if wanted == BUILDINGS:
+        return stands(kind)
     return kind == wanted
 
 
-def is_true(played, trigger, condition, snapshot, switches):
-    """Whether a condition held at a snapshot. False if a snapshot cannot tell."""
-    if condition.type == ALWAYS:
-        return True
-    if condition.type == ELAPSED:
-        return condition.compare == AT_MOST or condition.number * 24 <= snapshot["frame"]
-    if condition.type == SWITCH:
-        return (condition.detail in switches) == (condition.compare == SET)
-    if condition.type not in (COMMAND, BRING) or condition.compare != AT_LEAST:
-        return False
-    if played.me not in played.group(condition.group, played.runs_for(trigger)):
-        return False
+class Judgement:
+    """Which triggers had run by the last snapshot, as far as one can tell."""
 
-    left, top, right, bottom = 0, 0, 1 << 16, 1 << 16
-    if condition.type == BRING:
-        left, top, right, bottom = played.box(condition.place)
-    there = sum(
-        is_of_kind(unit[0], condition.unit)
-        and left <= unit[1] <= right
-        and top <= unit[2] <= bottom
-        for unit in snapshot["ours"]
-    )
-    return condition.number <= there
+    def __init__(self, played, snapshots, grew):
+        """`grew` says how many of a kind of unit joined us that we did not make."""
+        self.played = played
+        self.snapshots = snapshots
+        self.grew = grew
+        self.done = []
+        self.switches = set()
+        self.score = Counter()  # the custom one, by player, which only triggers change
+        self.had = []  # the units of the map and those created so far
+        self.alive = []  # of them, those not dead by the last snapshot
 
+    def run(self):
+        """The numbers of those triggers. Ones that end the game or repeat are left alone."""
+        while True:
+            created = [
+                self.played.created(self.played.triggers[number], action)
+                for number in self.done
+                for action in mapdata.actions(self.played.triggers[number])
+                if action.type in CREATE
+            ]
+            self.had = self.played.units + created
+            self.alive = without(self.had, self.snapshots[-1].get("gone", []))
+            new = [
+                number
+                for number, trigger in enumerate(self.played.triggers)
+                if number not in self.done and self.had_run(trigger)
+            ]
+            if not new:
+                return self.done
+            # What they switched and scored may let others run
+            self.done += new
+            for number in new:
+                self.note_effects(self.played.triggers[number])
 
-def fired(played, snapshots, grew):
-    """The numbers of the triggers that had run by the last snapshot, as far as one can tell.
+    def note_effects(self, trigger):
+        for action in mapdata.actions(trigger):
+            if action.type == SET_SWITCH:
+                switched_on = action.number == SWITCH_ON
+                change = self.switches.add if switched_on else self.switches.discard
+                change(action.target)
+            if action.type == SET_SCORE and action.unit == CUSTOM_SCORE:
+                for player in self.played.group(action.group, self.played.runs_for(trigger)):
+                    if action.number == SET_TO:
+                        self.score[player] = action.target
+                    elif action.number == ADD_TO:
+                        self.score[player] += action.target
+                    else:
+                        self.score[player] -= action.target
 
-    `grew` says how many of a kind of unit joined us that we did not make. Triggers that end the
-    game or repeat are left alone.
-    """
-    done = []
-    switches = set()
-
-    def had_run(trigger):
+    def had_run(self, trigger):
         actions = mapdata.actions(trigger)
         conditions = mapdata.conditions(trigger)
         if not conditions:
             return False
         if any(action.type in (VICTORY, DEFEAT, PRESERVE) for action in actions):
             return False
+        # A Map Revealer proves nothing: Brood War Protoss mission 5 makes one in the trigger of
+        # every group of turrets it hands over
         gave_us_units = any(
-            action.type in CREATE and played.concerns_us(trigger, action) and grew(action.unit)
+            action.type in CREATE
+            and action.unit != MAP_REVEALER
+            and self.played.concerns_us(trigger, action)
+            and self.grew(action.unit)
             for action in actions
         )
         if gave_us_units and all(
@@ -271,25 +343,71 @@ def fired(played, snapshots, grew):
         ):
             return True
         return any(
-            all(is_true(played, trigger, condition, snapshot, switches) for condition in conditions)
-            for snapshot in snapshots
+            all(self.is_true(trigger, condition, snapshot) for condition in conditions)
+            for snapshot in self.snapshots
         )
 
-    while True:
-        new = [
-            number
-            for number, trigger in enumerate(played.triggers)
-            if number not in done and had_run(trigger)
-        ]
-        if not new:
-            return done
-        # What they switched may let others run
-        done += new
-        for number in new:
-            for action in mapdata.actions(played.triggers[number]):
-                if action.type == SET_SWITCH:
-                    change = switches.add if action.number == SWITCH_ON else switches.discard
-                    change(action.target)
+    def is_true(self, trigger, condition, snapshot):
+        """Whether a condition held at a snapshot. False if a snapshot cannot tell."""
+        played = self.played
+        kind = condition.type
+        if kind == ALWAYS:
+            return True
+        if kind == COUNTDOWN:
+            # A countdown of at least nothing, as some maps pay the opening money
+            return condition.compare == AT_LEAST and condition.number == 0
+        if kind == SCORE:
+            players = played.group(condition.group, played.runs_for(trigger))
+            reached = condition.number <= sum(self.score[player] for player in players)
+            return condition.detail == CUSTOM_SCORE and condition.compare == AT_LEAST and reached
+        if kind == ELAPSED:
+            return condition.compare == AT_MOST or condition.number * 24 <= snapshot["frame"]
+        if kind == SWITCH:
+            return (condition.detail in self.switches) == (condition.compare == SET)
+        if kind not in (COMMAND, BRING):
+            return False
+
+        left, top, right, bottom = 0, 0, 1 << 16, 1 << 16
+        if kind == BRING:
+            left, top, right, bottom = played.box(condition.place)
+
+        def fits(unit_kind, x, y):
+            inside = left <= x <= right and top <= y <= bottom
+            return is_of_kind(unit_kind, condition.unit) and inside
+
+        players = played.group(condition.group, played.runs_for(trigger))
+        if played.me not in players:
+            return self.true_of_others(trigger, condition, players, fits)
+        there = sum(fits(*unit[:3]) for unit in snapshot["ours"])
+        return condition.compare == AT_LEAST and condition.number <= there
+
+    def true_of_others(self, trigger, condition, players, fits):
+        """A condition about other players' units: by the map's units and those created so far,
+        less the dead.
+        """
+
+        def count(units):
+            return sum(
+                owner_of(unit) in players and fits(kind_of(unit), *place_of(unit)) for unit in units
+            )
+
+        number = condition.number
+        if condition.compare == AT_LEAST:
+            scored = any(other.type == SCORE for other in mapdata.conditions(trigger))
+            return scored and number <= count(self.alive)
+        if condition.compare != AT_MOST:
+            return False
+        # Units that walk may have left the place alive
+        buildings = condition.unit == BUILDINGS or stands(condition.unit)
+        if condition.type == BRING and not buildings:
+            return False
+        # True now and not at the start: it came true while we played
+        return count(self.alive) <= number < count(self.had)
+
+
+def fired(played, snapshots, grew):
+    """The numbers of the triggers that had run by the last snapshot (Judgement)."""
+    return Judgement(played, snapshots, grew).run()
 
 
 def together(units):
@@ -480,6 +598,7 @@ class Fixture:
         units += [unit for unit, _ in self.created]
         self.others = [unit for unit in units if owner_of(unit) != self.me]
         self.rescued = []
+        self.givers = self.hero_givers()
 
     def trigger(self, number):
         return self.played.triggers[number]
@@ -493,22 +612,48 @@ class Fixture:
         self.rescued = rescued(friends, self.history)
         self.others = [unit for unit in self.others if not contains(self.rescued, unit)]
 
+    def hero_givers(self):
+        """Players whose units a trigger may give to us, or to somebody we may rescue.
+
+        In Brood War Zerg mission 2 the heroes of the wild zerg come to us this way.
+        """
+        played = self.played
+        found = set()
+        for trigger in played.triggers:
+            runs_for = played.runs_for(trigger)
+            for action in mapdata.actions(trigger):
+                if action.type == GIVE and any(
+                    player == self.me or played.controls(player, RESCUABLE)
+                    for player in played.group(action.target, runs_for)
+                ):
+                    found |= played.group(action.group, runs_for)
+        return found - {self.me}
+
+    def take_given_heroes(self):
+        """Heroes of ours that a trigger had given to us are no longer the giver's."""
+        ours = [unit for snapshot in self.history.snapshots for unit in snapshot["ours"]]
+        for kind in HEROES:
+            created = [unit for unit, _ in self.created if owner_of(unit) == self.me]
+            joined = (
+                self.history.most(kind)
+                - self.history.placed.count(kind)
+                - sum(kind_of(unit) == kind for unit in created + self.rescued)
+            )
+            for _ in range(joined):
+                same = [
+                    unit
+                    for unit in self.others
+                    if kind_of(unit) == kind and owner_of(unit) in self.givers
+                ]
+                if same:
+                    # The one that stood where we later had such a hero
+                    stood = [row[1:3] for row in ours if row[0] == kind]
+                    best = min(same, key=lambda unit: min(gap(unit, *at) for at in stood))
+                    self.others = [unit for unit in self.others if unit is not best]
+
     def remove_gone(self):
         """Take away what had died, and the minerals that had been mined out."""
-
-        def could_be(unit, kind, x, y):
-            if kind in MINERALS:
-                same = kind_of(unit) in MINERALS
-            else:
-                same = kind_of(unit) == kind and owner_of(unit) < 8
-            fixed = is_building(kind) or kind in MINERALS
-            return same and (not fixed or gap(unit, x, y) < TILE**2)
-
-        for kind, x, y in self.snapshot["gone"]:
-            candidates = [unit for unit in self.others if could_be(unit, kind, x, y)]
-            if candidates:
-                nearest = min(candidates, key=lambda unit: gap(unit, x, y))
-                self.others = [unit for unit in self.others if unit is not nearest]
+        self.others = without(self.others, self.snapshot["gone"])
 
     def vital_heroes(self):
         """The units whose loss loses the mission."""
@@ -525,7 +670,8 @@ class Fixture:
         """How many of this kind the mission has that are not the enemy's."""
         first = self.first
         count = sum(
-            kind_of(unit) == kind and first.owner[owner_of(unit)] != COMPUTER
+            kind_of(unit) == kind
+            and (first.owner[owner_of(unit)] != COMPUTER or owner_of(unit) in self.givers)
             for unit in first.units
             if owner_of(unit) < 8
         )
@@ -552,7 +698,7 @@ class Fixture:
                 for unit in snapshot["ours"]
                 if unit[0] == kind
             ]
-            if seen and not any(unit[0] == kind for unit in self.ours):
+            if seen and not is_building(kind) and not any(unit[0] == kind for unit in self.ours):
                 self.ours.append(list(seen[0]))
                 self.notes.append(f"unit {kind} was aboard something: put where it last stood")
 
@@ -587,13 +733,19 @@ class Fixture:
         for number in self.done:
             trigger = self.trigger(number)
             runs_for = self.played.runs_for(trigger)
+            # Nor is room made again for those who came
+            arrived = any(
+                owner_of(unit) == self.me and contains(self.actions[number], action)
+                for unit, action in self.created
+            )
+            not_again = (SET_RESOURCES, MOVE_UNIT) if arrived else (SET_RESOURCES,)
             kept = [
                 action
                 for action in self.actions[number]
                 if id(action) not in dropped
                 and action.type not in TALK
                 and not (
-                    action.type == SET_RESOURCES
+                    action.type in not_again
                     and self.me in self.played.group(action.group, runs_for)
                 )
             ]
@@ -603,7 +755,7 @@ class Fixture:
                 paid = True
 
             conditions = mapdata.conditions(trigger)
-            if any(condition.type in (COMMAND, BRING) for condition in conditions):
+            if any(condition.type in (COMMAND, BRING, SCORE) for condition in conditions):
                 # What it waited for has happened
                 always = struct.pack("<3IH4B2x", *Condition(0, 0, 0, 0, 0, ALWAYS, 0, 0))
                 trigger[CONDITIONS] = always.ljust(320, b"\0")
@@ -628,12 +780,18 @@ class Fixture:
             "UNIT": b"".join(starts + placed + our_units),
             "TRIG": b"".join(self.played.triggers),
         }
-        techs = [(tech, 1) for tech in self.snapshot.get("techs", []) if tech < 24]
+        # Brood War's maps have longer tables, in sections of their own
+        brood_war = "PTEx" in sections
+        tech_section, tech_count = ("PTEx", 44) if brood_war else ("PTEC", 24)
+        upgrade_section, upgrade_count = ("PUPx", 61) if brood_war else ("UPGR", 46)
+        techs = [(tech, 1) for tech in self.snapshot.get("techs", []) if tech < tech_count]
         if techs:
-            changed["PTEC"] = with_learnt(sections["PTEC"], 24, self.me, techs)
-        upgrades = [each for each in self.snapshot.get("upgrades", []) if each[0] < 46]
+            changed[tech_section] = with_learnt(sections[tech_section], tech_count, self.me, techs)
+        upgrades = [each for each in self.snapshot.get("upgrades", []) if each[0] < upgrade_count]
         if upgrades:
-            changed["UPGR"] = with_learnt(sections["UPGR"], 46, self.me, upgrades)
+            changed[upgrade_section] = with_learnt(
+                sections[upgrade_section], upgrade_count, self.me, upgrades
+            )
 
         return mapdata.join_sections(
             (name, changed.pop(name, contents))
@@ -654,6 +812,7 @@ def make(run, frame, learnt=None):
 
     fixture = Fixture(mission, snapshots, learnt)
     fixture.take_rescued()
+    fixture.take_given_heroes()
     fixture.remove_gone()
     fixture.check_heroes()
     walk = mapdata.walk_map(run)
@@ -676,12 +835,17 @@ def make(run, frame, learnt=None):
     return chk, info
 
 
+def map_path(name):
+    return f"{PRIVATE}/maps/{name}.{missions.extension(name)}"
+
+
 def save(name, chk):
-    folder = f"{ROOT}/private/chk/{name}/staredit"
+    folder = f"{PRIVATE}/chk/{name}/staredit"
     os.makedirs(folder, exist_ok=True)
+    os.makedirs(f"{PRIVATE}/maps", exist_ok=True)
     with open(f"{folder}/scenario.chk", "wb") as file:
         file.write(chk)
-    with open(f"{ROOT}/private/maps/{name}.scm", "wb") as file:
+    with open(map_path(name), "wb") as file:
         file.write(map_file(chk))
 
 
@@ -709,8 +873,11 @@ def main():
     args = arguments()
     chk, info = make(args.run, args.frame, args.learnt)
     name = args.name or f"{info['from'].split('-')[0]}-{args.frame}"
-    if os.path.exists(f"{ROOT}/private/maps/{name}.scm") and not args.f:
+    if os.path.exists(missions.map_file(name)) and not args.f:
         sys.exit(f"{name} exists, and a game may be using it: choose another name, or -f")
+    if missions.extension(name) != missions.extension(info["from"]):
+        mission = missions.base(info["from"])
+        sys.exit(f"a fixture of {info['from']} needs a name that begins with {mission}-")
     save(name, chk)
     print(f"{name}:", ", ".join(f"{key} {value}" for key, value in info.items()))
 

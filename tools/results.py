@@ -12,6 +12,7 @@ import statistics
 import time
 
 import diagnose
+import missions
 import version
 from project import ROOT, read_json, read_log
 from version import sha
@@ -48,6 +49,11 @@ def log_end(run, size):
     with open(path, "rb") as file:
         file.seek(max(0, os.path.getsize(path) - size))
         return file.read()
+
+
+def of_queue(run, name):
+    """Whether this run folder is one of this queue's: NAME-p05-..., NAME-Zerg01-... and so on."""
+    return bool(re.match(rf"{re.escape(name)}-(p\d|({'|'.join(missions.NAMES)})-)", run))
 
 
 # ---- one game ----
@@ -285,7 +291,7 @@ def print_table(folders=None, name=None, each=False, fixtures=False):
     """
     versions = collections.defaultdict(lambda: collections.defaultdict(list))
     for run in runs(folders):
-        if name and not os.path.basename(run).startswith(f"{name}-p"):
+        if name and not of_queue(os.path.basename(run), name):
             continue
         game = facts(run)
         if "-" not in game["mission"] or fixtures:

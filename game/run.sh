@@ -6,12 +6,19 @@
 #   /bot.jar   the bot (optional)           /tick.dll  the game's own clock, for repeatable games (optional)
 #   /out       where everything lands: the logs, video.mp4, the replay, what the bot wrote, and crash reports
 #
-# From the environment: MISSION, the map's name without .scm. Optional: SPEED (milliseconds a frame), SEED, LIMIT
-# (seconds until the bot is stopped), FPS of the video, HEAP (megabytes) and JAVA_ARGS for the bot, OWNER (uid:gid of the
-# files in /out).
+# From the environment:
+#   MISSION    the map's name without its extension
+# and, optional:
+#   MAPEXT     the map's extension: scm (default), or scx for Brood War
+#   RACE       what the bot plays (default Protoss)
+#   SPEED      milliseconds a frame           SEED       of the game's random numbers
+#   LIMIT      seconds until the bot is stopped
+#   FPS        pictures a second in the video
+#   HEAP       megabytes for the bot          JAVA_ARGS  more options for its Java
+#   OWNER      uid:gid of the files in /out
 set -u
 cd /opt/starcraft
-cp /maps/*.scm maps/
+cp /maps/*.sc[mx] maps/
 
 cat > bwapi-data/bwapi.ini <<I
 [ai]
@@ -22,10 +29,10 @@ tournament = NULL
 auto_menu = SINGLE_PLAYER
 pause_dbg = OFF
 auto_restart = OFF
-map = maps/${MISSION}.scm
+map = maps/${MISSION}.${MAPEXT:-scm}
 game =
 mapiteration = RANDOM
-race = Protoss
+race = ${RACE:-Protoss}
 enemy_count = 1
 enemy_race = Zerg
 game_type = USE_MAP_SETTINGS

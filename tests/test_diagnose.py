@@ -5,7 +5,10 @@ import json
 import unittest
 
 import support  # noqa: F401
+
+# isort: split
 from diagnose import Run, likely, warnings
+from stop_rule import Watch
 from watch import news
 
 LINE_EVERY = 240  # frames between two progress lines
@@ -174,6 +177,45 @@ class Fighting(unittest.TestCase):
         ((warning, _),) = warnings(run_of(lines))
         self.assertEqual((warning.kind, warning.frame), ("losses", 1920))
         self.assertIn("trickle", warning.text)
+
+    def test_zerg_army_in_zealots(self):
+        def eggs(frame):
+            left = 12 - frame // 240
+            units = f"Hydralisk 20, Larva {left}, Egg {left}, Overlord {left}"
+            return progress(frame, supply=20 + frame // 240, units=units)
+
+        self.assertEqual(found(every_line(2400, eggs)), {})
+
+        def lings(frame):  # seven Zealots' worth
+            return progress(frame, units=f"Zergling {28 - 2 * (frame // 240)}")
+
+        self.assertEqual(found(every_line(2400, lings)), {})
+
+        def hydralisks(frame):
+            return progress(frame, units=f"Hydralisk {40 - 2 * (frame // 240)}")
+
+        self.assertIn("losses", found(every_line(2400, hydralisks)))
+
+    def test_stop_rule_by_race(self):
+        def why(mission, lines):
+            watch = Watch(mission)
+            for line in lines:
+                watch.feed(line)
+            return watch.why
+
+        def homeless(frame):
+            return progress(frame, minerals=320, bases=0, workers=3, units="Zealot 1")
+
+        lines = [progress(0), *[homeless(frame) for frame in range(240, 1921, 240)]]
+        self.assertIsNone(why("Zerg01", lines))
+        self.assertIn("no base", why("Protoss05", lines))
+
+        still = every_line(14400, progress)
+        self.assertIn("nothing changed", why("XProtoss08", still))
+        waiting = log_line(24, "CAMPAIGN stage 2: wait 900 s")
+        self.assertIsNone(why("XProtoss08", [waiting, *still]))
+        both = log_line(24, "CAMPAIGN stage 2: wait 900 s; destroy 7")
+        self.assertIn("nothing changed", why("XProtoss08", [both, *still]))
 
     def test_party_and_hero(self):
         lines = [

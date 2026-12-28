@@ -23,8 +23,10 @@ import subprocess
 import sys
 import time
 
+import missions
 import version
-from project import ROOT, read_json, read_log, write_json
+from diagnose import LINE_EVERY
+from project import ROOT, container_name, read_json, read_log, write_json
 from results import (
     TRIES,
     TROUBLE,
@@ -33,6 +35,7 @@ from results import (
     first_win,
     limits_name,
     load,
+    of_queue,
     print_table,
     print_wins,
     runs,
@@ -46,7 +49,6 @@ QUEUES = f"{ROOT}/build/trials"
 FROZEN = f"{ROOT}/build/frozen"
 
 PACE = re.compile(r"CAMPAIGN at \d+ \((\d+) fps")
-LINE_EVERY = 240  # frames between two progress lines
 
 # What a new queue does if the command does not say
 DEFAULTS = {
@@ -93,7 +95,7 @@ def end_game(out, why, kind, rule=None):
         os.kill(record["pid"], signal.SIGTERM)  # it was still waiting for a place
         return
 
-    name = f"pwc-{os.path.basename(out)}"
+    name = container_name(out)
     subprocess.run(["docker", "exec", name, "sh", "-c", END_BOT], capture_output=True)
     for _ in range(20):
         time.sleep(1)
@@ -162,14 +164,14 @@ class Group:
 
     def __init__(self, queue_name, settings, number, limits):
         self.queue_name = queue_name
-        self.mission = f"Protoss{number.zfill(2)}"
+        self.mission = missions.full(number)
         self.most_tries = int(settings["tries"])
         self.every_try = settings["all"]
         self.since = settings["since"]
         self.win = None
 
         self.limits_sha = sha(read_json(limits)) if limits else None
-        self.tag = f"{queue_name}-p{number.zfill(2)}"
+        self.tag = f"{queue_name}-{missions.tag(self.mission)}"
         self.title = self.mission
         if limits:
             name = limits_name(True, limits)
@@ -226,9 +228,10 @@ class Group:
         """How many more games may start now, with so many being played."""
         if self.is_won():
             return 0
+        # Trouble of our own is no try, but after too much of it the mission is given up
         failed = [game for game in self.known(TROUBLE) if game["by"] == self.queue_name]
         if sum(game["result"] != "interrupted" for game in failed) > self.most_tries:
-            return 0  # more games will not mend that
+            return 0
         return max(0, self.most_tries - len(self.known()) - playing)
 
     def begin(self, games):
@@ -492,28 +495,38 @@ def compare(before, after):
     return same
 
 
+def cut_by_rule(run, mission):
+    """How the rule judges the log of an old game.
+
+    Returns what watched it, the frame at which the rule would have cut the game (or None), and the
+    longest time for one progress line, in seconds.
+    """
+    watch = Watch(mission)
+    cut_at = None
+    line_seconds = 0
+    with open(f"{run}/bot.log", errors="replace") as log:
+        for line in log:
+            pace = PACE.search(line)
+            if pace and "CAMPAIGN at 0 " not in line:
+                line_seconds = max(line_seconds, LINE_EVERY / max(1, int(pace[1])))
+            watch.feed(line)
+            if watch.why and cut_at is None:
+                cut_at = watch.frame
+    return watch, cut_at, line_seconds
+
+
 def try_rule(args):
     """Say where the rule would have cut each old game. The exit code says if it cut a win.
 
-    The time for one progress line stands in for a frozen game.
+    Old logs do not show how long a game was frozen, so the time for one progress line stands in
+    for that.
     """
     games = won = saved = played = 0
     slowest = [0]  # of the winners, in seconds for one progress line
     wins_cut = []
     for run in runs(args.folders):
         game = facts(run)
-        watch = Watch(game["mission"])
-        cut_at = None
-        line_seconds = 0
-        with open(f"{run}/bot.log", errors="replace") as log:
-            for line in log:
-                pace = PACE.search(line)
-                if pace and "CAMPAIGN at 0 " not in line:
-                    line_seconds = max(line_seconds, LINE_EVERY / max(1, int(pace[1])))
-                watch.feed(line)
-                if watch.why and cut_at is None:
-                    cut_at = watch.frame
-
+        watch, cut_at, line_seconds = cut_by_rule(run, game["mission"])
         played += watch.frame
         is_win = game["result"] == "victory"
         if is_win:
@@ -539,18 +552,18 @@ def try_rule(args):
 
 
 def backfill(args):
-    """Add the version key to games played before play.py wrote it.
+    """Add the version key to games whose run.json lacks it.
 
     Only if nothing they depend on is newer than the game.
     """
     for run in runs():
         record = load(f"{run}/run.json")
-        if not os.path.basename(run).startswith(f"{args.name}-p"):
+        if not of_queue(os.path.basename(run), args.name):
             continue
         if not record.get("ended") or record.get("by"):
             continue
         if not record.get("key"):
-            inputs = [f"{ROOT}/private/maps/{record['mission']}.scm", f"{ROOT}/game/run.sh"]
+            inputs = [missions.map_file(record["mission"]), f"{ROOT}/game/run.sh"]
             changed = any(os.path.getmtime(file) > record["started"] for file in inputs)
             with open(args.jar, "rb") as file:
                 is_that_jar = version.sha(file.read()) == record["jar_sha"]
@@ -593,7 +606,10 @@ def arguments():
 
     command = add("play", play, "play a queue until each mission is won")
     command.add_argument("name", help="of the queue")
-    command.add_argument("--missions", help="numbers, such as 4,6")
+    command.add_argument(
+        "--missions",
+        help="names such as Zerg01, or numbers for Protoss missions, such as 4,6",
+    )
     command.add_argument("--frozen", help="the name given to freeze")
     command.add_argument("--tries", help="for each mission at most (default 8)")
     command.add_argument(

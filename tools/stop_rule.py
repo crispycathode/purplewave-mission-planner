@@ -15,10 +15,15 @@ import re
 import statistics
 
 import diagnose
+import missions
 from project import ROOT, read_json
 
 RULES = read_json(f"{ROOT}/tools/stop-rule.json")
 SNAPSHOT = re.compile(r"SNAPSHOT (\{.*\})")
+# What the mission asks for at its present stage, as the bot logs it
+STAGE = re.compile(r"^(\d+) \| .*CAMPAIGN stage \d+: (?!done)(.*)")
+# Minerals for a new base
+HALL_PRICE = {"Zerg": 300, "Terran": 400, "Protoss": 400}
 
 
 def rule_for(mission):
@@ -30,6 +35,7 @@ class Watch:
 
     def __init__(self, mission):
         self.rule = rule_for(mission)
+        self.hall_price = HALL_PRICE[missions.race(mission)]
         self.why = None
         self.frame = 0
 
@@ -45,11 +51,21 @@ class Watch:
         self.homeless_since = None
 
     def feed(self, line):
-        if snapshot := SNAPSHOT.search(line):
+        if stage := STAGE.search(line):
+            self.read_stage(int(stage[1]), stage[2].split("; "))
+        elif snapshot := SNAPSHOT.search(line):
             self.read_snapshot(snapshot[1])
         elif "CAMPAIGN at " in line:
             for sample in diagnose.Run.of(line + "\n").samples:
                 self.read_progress(sample)
+
+    def read_stage(self, frame, goals):
+        """While the mission only wants us to hold out, an army that stands still does what it
+        should.
+        """
+        waits = [int(found[1]) for goal in goals if (found := re.match(r"wait (\d+) s", goal))]
+        if waits and len(waits) == len(goals):
+            self.moved_at = self.gained_at = frame + 16 * max(waits)
 
     def read_snapshot(self, text):
         try:
@@ -62,7 +78,7 @@ class Watch:
         middle = (statistics.median(x for x, _ in at), statistics.median(y for _, y in at))
         if not self.middle or diagnose.apart(middle, self.middle) > 6:
             self.middle = middle
-            self.moved_at = snapshot["frame"]
+            self.moved_at = max(self.moved_at, snapshot["frame"])
 
     def read_progress(self, sample):
         self.frame = sample.frame
@@ -70,11 +86,11 @@ class Watch:
         state = (sample.units, sample.supply, sample.bases, sample.foes, goal)
         if state != self.state:
             self.state = state
-            self.moved_at = sample.frame
+            self.moved_at = max(self.moved_at, sample.frame)
         if sample.supply > self.most_supply or sample.foes != self.foes:
             self.most_supply = max(self.most_supply, sample.supply)
             self.foes = sample.foes
-            self.gained_at = sample.frame
+            self.gained_at = max(self.gained_at, sample.frame)
         if sample.bases:
             self.had_base = True
 
@@ -87,11 +103,11 @@ class Watch:
     def is_beaten(self, sample):
         """No base any more, no way to build one, and hardly any army."""
         fighters = sum(
-            count
+            count * diagnose.WEIGHT.get(unit, 1)
             for unit, count in sample.units.items()
             if unit not in diagnose.NOT_ARMY and not unit.startswith("Hero")
         )
-        cannot_rebuild = not sample.workers or sample.minerals < 400
+        cannot_rebuild = not sample.workers or sample.minerals < self.hall_price
         return self.had_base and not sample.bases and cannot_rebuild and fighters <= 3
 
     def judge(self, sample):

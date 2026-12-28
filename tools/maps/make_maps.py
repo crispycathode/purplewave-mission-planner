@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Wrap each mission's scenario.chk in an .scm file that StarCraft 1.16.1 can open.
+"""Wrap each mission's scenario.chk in a map file that StarCraft 1.16.1 can open.
 
 The game then plays it as a Use Map Settings map. The mission itself is not changed.
+Maps of Brood War, by their version number, become .scx files and the others .scm.
 """
 
 import argparse
@@ -9,7 +10,7 @@ import os
 import struct
 
 import mapdata
-from mapdata import ROOT
+from project import PRIVATE
 
 WORD = 0xFFFFFFFF
 
@@ -79,8 +80,14 @@ def mpq(name, data, slots=16):
     )
 
 
+def extension(chk):
+    """.scx from the version of Brood War's maps on."""
+    version = dict(mapdata.section_list(chk)).get("VER ", b"\0\0")
+    return "scx" if struct.unpack_from("<H", version)[0] >= 205 else "scm"
+
+
 def map_file(chk):
-    """The contents of the .scm file for this scenario.chk."""
+    """The contents of the map file for this scenario.chk."""
     return mpq("staredit\\scenario.chk", chk)
 
 
@@ -114,14 +121,14 @@ def arguments():
     parser.add_argument(
         "chk_dir",
         nargs="?",
-        default=f"{ROOT}/private/chk",
+        default=f"{PRIVATE}/chk",
         help="a folder with MISSION/staredit/scenario.chk for each mission (private/chk)",
     )
     parser.add_argument(
         "out_dir",
         nargs="?",
-        default=f"{ROOT}/private/maps",
-        help="where the .scm files go (private/maps)",
+        default=f"{PRIVATE}/maps",
+        help="where the maps go (private/maps)",
     )
     return parser.parse_args()
 
@@ -132,7 +139,7 @@ def main():
     for mission in sorted(os.listdir(args.chk_dir)):
         with open(f"{args.chk_dir}/{mission}/staredit/scenario.chk", "rb") as file:
             chk = file.read()
-        path = f"{args.out_dir}/{mission}.scm"
+        path = f"{args.out_dir}/{mission}.{extension(chk)}"
         with open(path, "wb") as file:
             file.write(map_file(readable(chk)))
         print(path)

@@ -22,14 +22,13 @@ import sys
 import time
 
 import diagnose
-from project import ROOT, read_json, read_log, write_json
+import version
+from diagnose import LINE_EVERY
+from project import ROOT, container_name, read_json, read_log, write_json
 from results import load
 from stop_rule import Watch
 
 STATE = re.compile(r"STATE (\d+) (.*)")
-PACE = re.compile(r"CAMPAIGN at \d+ \((\d+) fps")
-
-LINE_EVERY = 240  # frames between two progress lines of the bot
 
 BRANCH_SEED = 1000  # the random numbers of a branch, plus the number of its line
 
@@ -115,8 +114,7 @@ def compare(run_a, run_b):
 
 
 def stop_container(out):
-    name = f"pwc-{os.path.basename(out)}"
-    subprocess.run(["docker", "stop", "-t", "2", name], capture_output=True)
+    subprocess.run(["docker", "stop", "-t", "2", container_name(out)], capture_output=True)
 
 
 class Game:
@@ -466,14 +464,12 @@ class Search:
         else:
             line["score"] = max(scores, default=0)
 
-        paces = PACE.findall(read_log(f"{line['out']}/bot.log"))[1:]
-        paces = sorted(int(pace) for pace in paces)
-        line["fps"] = paces[len(paces) // 2] if paces else None
+        line["fps"], _ = version.pace(read_log(f"{line['out']}/bot.log"))
 
     def next_line(self):
         """What to play now: two seeds from the start first, then branches of the best line."""
         number = self.next_number()
-        best_of_fight = self.data.pop("on", None)
+        best_of_fight = self.data.pop("on", None)  # set by `fight`
         if best_of_fight:
             line = self.line(best_of_fight)
             return {
@@ -610,7 +606,8 @@ class Search:
             if line["result"] is None:
                 shutil.rmtree(line["out"], ignore_errors=True)
         self.data["lines"] = [line for line in self.lines if line["result"]]
-        for line in self.lines:  # by the rules of today
+        # The rules that judge a line may have changed since it was played
+        for line in self.lines:
             line["cause"], line["good_until"] = went_wrong(GameLog(line["out"]))
 
     def add(self, line):

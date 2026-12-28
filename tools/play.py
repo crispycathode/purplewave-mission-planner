@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Play one campaign mission in Docker and record what happened.
 
-MISSION is the name of a map in private/maps, such as Protoss01. The result
-(run.json), video, logs and, once a game has ended, the replay go to
-out/<time>-MISSION/, or to the new folder named by --out.
+MISSION is the name of a map in private/maps, such as Protoss01 or Zerg01; the bot plays the race
+of its campaign. The result (run.json), the video, the logs and, once a game has ended, the replay
+go to out/<time>-MISSION/, or to the new folder named by --out.
 """
 
 import argparse
@@ -16,12 +16,13 @@ import subprocess
 import sys
 import time
 
+import missions
 import version
-from project import ROOT, read_json, write_json
+from project import PRIVATE, ROOT, container_name, read_json, write_json
 
 # Several games may share one machine. Each holds a lock on one of these files while it runs.
-PLACES = "/tmp/pwc-places"
-PLACE_COUNT = 6  # overridden by the environment variable PWC_PLACES
+PLACES = "/tmp/pw-games"
+PLACE_COUNT = 6  # unless the environment variable PW_MAX_GAMES gives another number
 
 STARTS = 3  # how often a game that never shows its first frame is tried
 SILENCE = 150  # seconds without a new line in the log before such a game is given up
@@ -58,6 +59,19 @@ def arguments():
         help="let the game run on while the bot thinks",
     )
 
+    film = parser.add_argument_group("a film of it")
+    film.add_argument(
+        "--film",
+        action="store_true",
+        help="film.mp4 has one picture for every frame of the game, picture N being frame N "
+        "(game/film.c); kept if the game is won",
+    )
+    film.add_argument(
+        "--sound",
+        action="store_true",
+        help="with --film and --speed 42: also record what the game plays (sound.flac)",
+    )
+
     bot = parser.add_argument_group("the bot")
     bot.add_argument("--jar", default=f"{ROOT}/bot/target/PurpleWave-1.0.jar")
     bot.add_argument("--jar-commit", help="the commit the jar was built from, if known")
@@ -92,28 +106,65 @@ def arguments():
         "without its thinking (Tape.scala)",
     )
     repeat.add_argument("--branches", help="JSON: changes from given frames on (Branch.scala)")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.sound and not (args.film and int(args.speed) >= 40):
+        parser.error(
+            "--sound goes with --film and --speed 42: "
+            "the sound of a faster game does not fit its pictures"
+        )
+    if args.film:
+        args.frameskip = 1  # what is not drawn cannot be filmed
+    return args
+
+
+def check_unit_names(plan):
+    """Stop if the plan's orders name no real unit: the bot would give no command at all."""
+    with open(f"{ROOT}/bot/3rdparty/jbwapi/src/main/java/bwapi/UnitType.java") as file:
+        known = set(re.findall(r"\b([A-Z]\w+)\(\d+\)", file.read()))
+    wrong = [
+        unit
+        for order in (plan or {}).get("orders", [])
+        for unit in [*order["who"], *([order["target"]] if order.get("target") else [])]
+        if unit not in known
+    ]
+    if wrong:
+        sys.exit(f"the plan names units that do not exist: {wrong}")
 
 
 def campaign_settings(args):
     """What the bot is told about this game. It reads this as campaign.json."""
-    brief = [f"{ROOT}/tools/maps/brief.py", args.mission]
-    subprocess.run(["python3", *brief], check=True, stdout=subprocess.DEVNULL)
+    make_brief = ["python3", f"{ROOT}/tools/maps/brief.py", args.mission]
+    subprocess.run(make_brief, check=True, stdout=subprocess.DEVNULL)
 
     # A fixture such as Protoss08-mid uses the plan of its mission
-    plan_file = args.plan or f"{args.plans}/{args.mission.split('-')[0]}.json"
+    plan_file = args.plan or f"{args.plans}/{missions.base(args.mission)}.json"
     has_plan = args.plan or os.path.exists(plan_file)
+
+    brief = read_json(f"{PRIVATE}/briefs/{args.mission}.json")
+    plan = read_json(plan_file) if has_plan else None
+    check_unit_names(plan)
+    ways = brief["plans"]
+    if plan and "goals" in plan:  # these replace the goals read from the mission
+        brief["plans"] = ways = plan["goals"]
+    else:
+        ways = ways + brief.get("newPlans", [])
+    if plan and "protect" in plan:
+        brief["protect"] = sorted({*brief["protect"], *plan["protect"]})
 
     settings = {
         "mission": args.mission,
-        "brief": read_json(f"{ROOT}/private/briefs/{args.mission}.json"),
+        "brief": brief,
         "limits": read_json(args.limits) if args.limits else {},
-        "plan": read_json(plan_file) if has_plan else None,
+        "plan": plan,
         "frameskip": args.frameskip,
         "speed": int(args.speed),
     }
+    # The map's numbers of the players, and those to treat as enemies
+    settings["slots"], settings["foes"] = missions.players(args.mission, ways)
     if args.branches:
         settings["branches"] = json.loads(args.branches)
+    if args.film:
+        settings["film"] = True  # the bot's camera keeps its shots for longer (Camera.scala)
     if args.tape:
         settings["tapeUntil"] = int(args.tape[1])
     return settings
@@ -159,7 +210,7 @@ class RunRecord:
             "family": version.family(parts),
             "parts": parts,
             "jar_commit": args.jar_commit,
-            # Of this working copy. The jar may be older; the key says which it was
+            # Of this working copy. The jar may be older; the key tells which code played
             "git_commit": git("rev-parse", "--short", "HEAD") + edits,
             "pid": os.getpid(),
             "started": None,
@@ -183,7 +234,8 @@ def wait_for_place():
     """
     os.makedirs(PLACES, exist_ok=True)
     while True:
-        for number in range(int(os.environ.get("PWC_PLACES", PLACE_COUNT))):
+        count = os.environ.get("PW_MAX_GAMES") or PLACE_COUNT
+        for number in range(int(count)):
             place = open(f"{PLACES}/{number}", "w")
             try:
                 fcntl.flock(place, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -208,22 +260,39 @@ def docker_command(out, name, args):
         "LIMIT": args.limit,
         "JAVA_ARGS": " ".join(java),
         "OWNER": f"{os.getuid()}:{os.getgid()}",
+        "RACE": missions.race(args.mission),
+        "MAPEXT": missions.extension(args.mission),
     }
+    # run.sh loads /tick.dll into the game. For a film that is film.dll, which then loads the clock
+    # of a repeatable game from /count.dll
+    clock = "count.dll" if args.film else "tick.dll"
     volumes = [
-        f"{ROOT}/private/maps:/maps:ro",
+        f"{os.path.dirname(missions.map_file(args.mission))}:/maps:ro",
         f"{ROOT}/game/run.sh:/opt/run.sh:ro",
-        *([f"{ROOT}/game/tick.dll:/tick.dll:ro"] if args.repeat else []),
+        *([f"{ROOT}/game/tick.dll:/{clock}:ro"] if args.repeat else []),
         f"{out}/bot.jar:/bot.jar:ro",
         f"{out}/read:/read:ro",
         f"{out}:/out",
     ]
 
-    command = ["docker", "run", "--rm", "--name", name, *version.BOX]
+    start = []
+    if args.film:
+        environment["SOUND"] = "ON" if args.sound else "OFF"
+        volumes += [
+            f"{ROOT}/game/film.dll:/tick.dll:ro",
+            f"{ROOT}/game/film.sh:/opt/film.sh:ro",
+            f"{ROOT}/game/listen.py:/opt/listen.py:ro",
+        ]
+        start = ["/opt/film.sh"]
+
+    command = ["docker", "run", "--rm", "--name", name, *version.BOX, *version.placement()]
+    if args.film:
+        command += ["--entrypoint", "bash"]
     for key, value in environment.items():
         command += ["-e", f"{key}={value}"]
     for volume in volumes:
         command += ["-v", volume]
-    return [*command, version.IMAGE]
+    return [*command, version.IMAGE, *start]
 
 
 def read_log(out):
@@ -234,15 +303,31 @@ def read_log(out):
         return file.read()
 
 
+def warn_of_unreachable_goals(out):
+    """Print which goals cannot be reached on foot, as soon as the bot has logged it.
+
+    Returns whether to look again: False once the bot has checked its goals.
+    """
+    try:
+        log = read_log(out)
+    except OSError:
+        return True
+    for line in re.findall(r"CAMPAIGN (NOT REACHED ON FOOT.*)", log):
+        print(f"*** {line[:600]} ***", flush=True)
+    return "WALKMAP" not in log
+
+
 def play_once(command, name, out):
     """Run the game to its end. Returns False if it had to be stopped before its first frame.
 
-    Now and then the bot connects and nothing follows.
+    That happens now and then: the bot connects and nothing follows.
     """
     game = subprocess.Popen(command)
     begun = stopped = False
+    looking = True
     while game.poll() is None:
         time.sleep(1)
+        looking = looking and warn_of_unreachable_goals(out)
         if begun or stopped:
             continue
         try:
@@ -262,6 +347,7 @@ def play_once(command, name, out):
 
 
 def play(command, name, out):
+    """Run the game, and start it again if it never shows its first frame."""
     for attempt in range(1, STARTS + 1):
         if play_once(command, name, out):
             return
@@ -273,7 +359,7 @@ def play(command, name, out):
 def outcome(log):
     """The result fields of run.json, from the bot's log."""
     ended = re.search(r"Game ended in (victory|defeat)", log)
-    # 124 means out of time. Without this line the container was stopped from outside
+    # Exit code 124 means out of time. Without this line the container was stopped from outside
     exit_line = re.search(r"bot exit (\d+)", log)
     exit_code = int(exit_line[1]) if exit_line else None
 
@@ -293,12 +379,42 @@ def outcome(log):
     }
 
 
+def film_contents(out):
+    """What the film holds. Its pictures are counted, so that missing ones are noticed."""
+    try:
+        with open(f"{out}/film.txt") as file:
+            lines = file.read().splitlines()
+    except OSError:
+        return {"pictures": 0}
+    # The last line may be cut off
+    rows = [line.split() for line in lines if not line.startswith("#") and line.count(" ") == 3]
+    count = ["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets"]
+    count += ["-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", f"{out}/film.mp4"]
+    pictures = subprocess.run(count, capture_output=True, text=True).stdout.strip()
+    return {
+        "pictures": int(pictures or 0),
+        "last_frame": int(rows[-1][0]) if rows else None,
+        "not_drawn": sum(int(row[1]) for row in rows),
+        "notes": [line[2:] for line in lines if line.startswith("#")],
+    }
+
+
+def check_libraries(args):
+    """Stop if a library that the game needs is not built.
+
+    Docker would make an empty folder in place of the missing file, and the game would run without
+    the library and without a warning.
+    """
+    if args.repeat and not os.path.isfile(f"{ROOT}/game/tick.dll"):
+        sys.exit("--repeat needs game/tick.dll. Build it with game/build_tick.sh")
+    if args.film and not os.path.isfile(f"{ROOT}/game/film.dll"):
+        sys.exit("--film needs game/film.dll. Build it with game/build_film.sh")
+
+
 def main():
     args = arguments()
-    # Without the file Docker would make an empty folder of that name, and the game would run
-    # unrepeatable without a warning
-    if args.repeat and not args.key and not os.path.isfile(f"{ROOT}/game/tick.dll"):
-        sys.exit("--repeat needs game/tick.dll. Build it with game/build_tick.sh")
+    if not args.key:
+        check_libraries(args)
     settings = campaign_settings(args)
     parts = version_parts(args, settings)
     if args.key:
@@ -312,17 +428,23 @@ def main():
 
     place = wait_for_place()
     record.update(started=time.time(), load=os.getloadavg()[0])
-    name = "pwc-" + os.path.basename(out)
+    name = container_name(out)
     play(docker_command(out, name, args), name, out)
     end = outcome(read_log(out))
     record.update(ended=time.time(), **end)
     place.close()
+    if args.film:
+        record.update(film=film_contents(out))
+        print("film:", json.dumps(record.info["film"]))
 
     # Only a game that ended by itself is won or lost; running out of time is "unfinished" here
     result = end["result"] if end["result"] in ("victory", "defeat") else "unfinished"
     print(json.dumps({"mission": args.mission, "result": result, "out": out}))
     if result != "victory":
-        os.remove(f"{out}/bot.jar")  # a win keeps its bot, to be shown again
+        # Only a win keeps its bot, so that it can be played again, and its film
+        for file in ("bot.jar", "film.mp4", "sound.flac"):
+            if os.path.exists(f"{out}/{file}"):
+                os.remove(f"{out}/{file}")
 
 
 if __name__ == "__main__":

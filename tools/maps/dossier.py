@@ -18,29 +18,44 @@ import struct
 from collections import Counter, namedtuple
 
 import mapdata
+import missions
 from brief import AIR, brief
 from mapdata import (
+    ALL_PLAYERS,
+    ALLIES,
+    ANY_UNIT,
     AT_LEAST,
+    BUILDINGS,
     CELLS,
+    COMPARISONS,
     COMPUTER,
     CREATE,
+    CURRENT_PLAYER,
     DEFEAT,
+    FACTORIES,
+    FOES,
     FORCES,
     HALLS,
     HUMAN,
+    MEN,
     MINERALS,
+    NEUTRAL_PLAYERS,
+    NON_ALLIED,
+    OBJECTIVES,
     PRESERVE,
     RESCUABLE,
-    ROOT,
+    RUN_AI_SCRIPT,
+    RUN_AI_SCRIPT_AT,
     RUNS_FOR,
     SET,
     START_LOCATION,
+    TEXT,
     TILE,
     VICTORY,
     WAIT,
     is_building,
 )
-from project import read_json
+from project import PRIVATE, ROOT, read_json
 
 BWAPI = f"{ROOT}/bot/3rdparty/jbwapi/src/main/java/bwapi"
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -67,18 +82,18 @@ UNIT.update(
     {
         START_LOCATION: "start",
         228: "none",
-        229: "any unit",
-        230: "men",
-        231: "buildings",
-        232: "factories",
+        ANY_UNIT: "any unit",
+        MEN: "men",
+        BUILDINGS: "buildings",
+        FACTORIES: "factories",
     }
 )
-# The first of several units with one name counts
+# The number of each name; of several units with one name, the lowest
 KINDS = {name: kind for kind, name in reversed(UNIT.items())}
 
-GAS = (188, 110, 149, 157)
+GAS = (188, 110, 149, 157)  # a geyser, and each race's building on one
 
-# What shoots at the ground, and how far in tiles
+# What shoots at the ground, by unit number, and how far in tiles
 GROUND = {
     0: 4, 1: 7, 2: 5, 3: 6, 5: 7, 7: 1, 8: 5, 10: 6, 12: 6, 16: 7, 17: 6, 19: 5, 20: 5, 21: 5,
     23: 12, 25: 12, 28: 6, 29: 6, 30: 12, 32: 2, 37: 1, 38: 4, 39: 1, 43: 3, 44: 8, 48: 1, 50: 1,
@@ -95,15 +110,22 @@ DEFENCE = (124, 125, 144, 146, 162, 203, 204, 207, 208)
 # What each race can make, research and upgrade, for the list of what a mission does not allow
 MAKES = {
     "Protoss": [*range(60, 74), 83, 84, *range(154, 161), *range(162, 168), *range(169, 173)],
-    "Terran": [0, 1, 2, 3, 5, 7, 8, 9, 11, 12, 14, 32, *range(106, 126)],
+    "Terran": [0, 1, 2, 3, 5, 7, 8, 9, 11, 12, 14, 32, 34, 58, *range(106, 126)],
+    "Zerg": [37, 38, 39, *range(41, 48), 62, 103, *range(131, 144), 146, 149],
 }
-TECHS = {"Protoss": (19, 20, 21, 22), "Terran": range(11)}
+BROOD_WAR_UNITS = {34, 58, 62, 103}  # not to be named on a map of the original game
+TECHS = {
+    "Protoss": (19, 20, 21, 22, 25, 27, 28, 29, 31),
+    "Terran": (*range(11), 24, 30),
+    "Zerg": (*range(11, 19), 32),
+}
 UPGRADES = {
-    "Protoss": (5, 6, 13, 14, 15, *range(33, 45)),
-    "Terran": (0, 1, 2, 7, 8, 9, 16, 17, 19, 20, 21, 22, 23),
+    "Protoss": (5, 6, 13, 14, 15, *range(33, 45), 47, 49),
+    "Terran": (0, 1, 2, 7, 8, 9, 16, 17, 19, 20, 21, 22, 23, 51, 54),
+    "Zerg": (3, 4, 10, 11, 12, *range(24, 33), 52, 53),
 }
+WORKERS = {7: "Terran", 41: "Zerg", 64: "Protoss"}  # a worker among our units: we play its race too
 
-COMPARISONS = {0: "at least", 1: "at most", 10: "exactly"}
 AI_SCRIPTS = {
     "Suic": "send all its units on suicide missions",
     "Rscu": "become rescuable",
@@ -111,12 +133,12 @@ AI_SCRIPTS = {
     "JYDg": "junk yard dog",
 }
 PLAYER_GROUPS = {
-    13: "current player",
-    14: "foes",
-    15: "allies",
-    16: "neutral players",
-    17: "all players",
-    26: "non-allied victors",
+    CURRENT_PLAYER: "current player",
+    FOES: "foes",
+    ALLIES: "allies",
+    NEUTRAL_PLAYERS: "neutral players",
+    ALL_PLAYERS: "all players",
+    NON_ALLIED: "non-allied victors",
 }
 
 Unit = namedtuple("Unit", "kind x y player resource")
@@ -151,7 +173,7 @@ class Mission:
         self.ours = [unit for unit in self.units if unit.player == self.me]
         self.foes = [unit for unit in self.units if self.is_foe(unit.player)]
 
-        self.walk = newest_walk_map(name)
+        self.walk = newest_walk_map(name)  # None if no game of the mission was played
         self.triggers = [
             self.read_trigger(row)
             for row in mapdata.split(self.sections["TRIG"], mapdata.TRIGGER_SIZE)
@@ -166,6 +188,9 @@ class Mission:
     def text(self, number):
         text = mapdata.string(self.sections, number)
         return re.sub(r"[\x00-\x1f]+", " ", text).strip()
+
+    def is_friend(self, player):
+        return player < 8 and self.owner[player] == RESCUABLE
 
     def is_foe(self, player):
         return player < 8 and self.owner[player] == COMPUTER
@@ -196,7 +221,8 @@ class Mission:
         runs_for = [f"P{player + 1}" for player in range(8) if row[RUNS_FOR + player]]
         runs_for += [self.who(group) for group in range(12, 27) if row[RUNS_FOR + group]]
         ours = any(
-            row[RUNS_FOR + group] for group in (self.me, 17, FORCES[0] + self.force[self.me])
+            row[RUNS_FOR + group]
+            for group in (self.me, ALL_PLAYERS, FORCES[0] + self.force[self.me])
         )
 
         steps = []  # (seconds since the start, what happens)
@@ -246,9 +272,9 @@ class Mission:
         if action.type in CREATE:
             unit = UNIT.get(action.unit, action.unit)
             return f"create {number or 1} {unit} for {self.who(action.group)} at {where}"
-        if action.type in (15, 16):
+        if action.type in (RUN_AI_SCRIPT, RUN_AI_SCRIPT_AT):
             code = struct.pack("<I", target).decode("latin1")
-            place = f" at {where}" if action.type == 16 else ""
+            place = f" at {where}" if action.type == RUN_AI_SCRIPT_AT else ""
             return f"AI script {code} {AI_SCRIPTS.get(code, '')}{place}"
 
         switching = {4: "set", 5: "clear", 6: "toggle", 11: "randomise"}.get(number, number)
@@ -257,13 +283,16 @@ class Mission:
         moved_place = self.places.get(target, ("?",))[0]
         door = {5: "close", 6: "toggle"}.get(number, "open")
         relation = {0: "enemy", 1: "ally", 2: "allied victor"}.get(action.unit, action.unit)
+        counting = {8: "add to", 9: "subtract from"}.get(number, "set")
+        # Other actions use the number of their text differently, so it is looked up only for these
+        words = self.text(action.text) if action.type in (TEXT, OBJECTIVES) else ""
         texts = {
             VICTORY: "VICTORY",
             DEFEAT: "DEFEAT",
-            9: f"text: {self.text(action.text) if action.type == 9 else ''}",
-            12: f"objectives: {self.text(action.text) if action.type == 12 else ''}",
+            TEXT: f"text: {words}",
+            OBJECTIVES: f"objectives: {words}",
             13: f"{switching} switch {target + 1}",
-            14: f"countdown {target} s",
+            14: f"{counting} countdown {action.time} s",
             22: f"kill all {what}",
             23: f"kill {count} {what} at {where}",
             24: f"remove all {what}",
@@ -477,19 +506,33 @@ class Settings:
 
 def allowances(mission):
     """For each race we play: what is not allowed, and what is known from the start."""
+    # Brood War's maps have longer tables, in sections of their own
+    brood_war = "PTEx" in mission.sections
+    tech_count, upgrade_count = (44, 61) if brood_war else (24, 46)
     units = Settings(mission.sections["PUNI"], 228, 1, mission.me)
-    techs = Settings(mission.sections["PTEC"], 24, 2, mission.me)
-    upgrades = Settings(mission.sections["UPGR"], 46, 2, mission.me)
+    techs = Settings(mission.sections["PTEx" if brood_war else "PTEC"], tech_count, 2, mission.me)
+    upgrades = Settings(
+        mission.sections["PUPx" if brood_war else "UPGR"], upgrade_count, 2, mission.me
+    )
     allowed, known = 0, 1  # the two tables
 
+    races = [missions.race(mission.name)]
     # In mission 10 we also have a Terran base
-    races = ["Protoss", "Terran"] if mission.name.startswith("Protoss10") else ["Protoss"]
-    for race in races:
-        never = [UNIT[kind] for kind in MAKES[race] if not units.value(allowed, kind)]
-        never += [TECH[kind] for kind in TECHS[race] if not techs.value(allowed, kind)]
-        never += [UPGRADE[kind] for kind in UPGRADES[race] if not upgrades.value(allowed, kind)]
-        begin = [TECH[kind] for kind in TECHS[race] if techs.value(known, kind)]
-        for kind in UPGRADES[race]:
+    if mission.name.startswith("Protoss10"):
+        races.append("Terran")
+    if not mission.name.startswith("Protoss"):
+        friends = [unit for unit in mission.units if mission.is_friend(unit.player)]
+        ours = [*mission.ours, *friends]
+        races += [WORKERS[unit.kind] for unit in ours if unit.kind in WORKERS]
+    for race in dict.fromkeys(races):
+        makes = [kind for kind in MAKES[race] if brood_war or kind not in BROOD_WAR_UNITS]
+        researches = [kind for kind in TECHS[race] if kind < tech_count and kind in TECH]
+        improves = [kind for kind in UPGRADES[race] if kind < upgrade_count and kind in UPGRADE]
+        never = [UNIT[kind] for kind in makes if not units.value(allowed, kind)]
+        never += [TECH[kind] for kind in researches if not techs.value(allowed, kind)]
+        never += [UPGRADE[kind] for kind in improves if not upgrades.value(allowed, kind)]
+        begin = [TECH[kind] for kind in researches if techs.value(known, kind)]
+        for kind in improves:
             if level := upgrades.value(known, kind):
                 begin.append(f"{UPGRADE[kind]} {level}")
         yield (
@@ -714,7 +757,7 @@ def summary(mission):
     """(title, map data) of a mission."""
     known = brief(mission.name)
     objectives = " ".join(known["goals"][0].split()) if known["goals"] else ""
-    title = f"# {mission.name}: {re.sub(r'^PROTOSS [0-9]+: ', '', objectives)}"
+    title = f"# {mission.name}: {re.sub(r'^(PROTOSS|TERRAN|ZERG) [0-9]+: ', '', objectives)}"
     width, height = mission.size
     about = (
         f"\nMade by tools/maps/dossier.py from the map ({width}x{height}); all of this part is "
@@ -734,7 +777,7 @@ def summary(mission):
 
 def write(name):
     """Make the summary of one mission anew. Returns the path of the file."""
-    path = f"{ROOT}/private/dossiers/{name}.md"
+    path = f"{PRIVATE}/dossiers/{name}.md"
     old = ""
     if os.path.exists(path):
         with open(path) as file:
@@ -767,7 +810,7 @@ def arguments():
 
 def main():
     args = arguments()
-    os.makedirs(f"{ROOT}/private/dossiers", exist_ok=True)
+    os.makedirs(f"{PRIVATE}/dossiers", exist_ok=True)
     for mission in args.missions or [f"Protoss{number:02d}" for number in range(1, 11)]:
         path = write(mission)
         if args.v:
